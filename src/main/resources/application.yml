@@ -1,0 +1,41 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: vaxt-template
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: "${DB_URL:jdbc:mysql://localhost:3306/vaxt_app?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}"
+    username: "${DB_USERNAME:root}"
+    password: "${DB_PASSWORD:}"
+  data:
+    redis:
+      host: "${REDIS_HOST:localhost}"
+      port: "${REDIS_PORT:6379}"
+      password: "${REDIS_PASSWORD:}"
+      database: "${REDIS_DB:0}"
+
+mybatis:
+  mapper-locations: classpath*:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    default-fetch-size: 100
+    default-statement-timeout: 30
+
+vaxt:
+  snowflake:
+    worker-id: 1
+    datacenter-id: 1
+  security:
+    enabled: true
+    # Configured via .env locally or environment variable / KMS in production (>= 32 bytes)
+    jwt-secret: "${VAXT_JWT_SECRET:}"
+    jwt-expiration-seconds: 1800
+    jwt-refresh-expiration-seconds: 604800
+    return-token-in-body: false
+    captcha:
+      enabled: true
+      bind-client: true

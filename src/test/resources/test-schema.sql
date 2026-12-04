@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS t_tag (
+    id BIGINT PRIMARY KEY,
+    name VARCHAR(128) NOT NULL,
+    created_at TIMESTAMP NOT NULL
+);
