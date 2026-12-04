@@ -1,55 +1,59 @@
+<p align="right">
+  <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a>
+</p>
+
 # Vaxt Template
 
-基于 `com.valcub:vaxt:1.0.0` 构建的 **Java 21 + Spring Boot 3.4.3** 标准化业务工程模板，遵循 **函数式领域建模（Functional DDD）** 与 **垂直切片架构（Vertical Slice Architecture）**，全工程 **零 Lombok**。
+A standardized **Java 21 + Spring Boot 3.4.3** business application template built on `com.valcub:vaxt:1.0.0`, following **Functional Domain Modeling (Functional DDD)** and **Vertical Slice Architecture (VSA)** with **Zero Lombok**.
 
-## 快速开始
+## Quick Start
 
-### 1. 环境配置
+### 1. Environment Setup
 
-复制环境变量模板并按需修改（`.env` 已加入 `.gitignore`，严禁提交至 Git）：
+Copy the environment template and adjust as needed (`.env` is in `.gitignore` and must never be committed):
 
 ```bash
 cp .env.example .env
 ```
 
-`src/main/resources/application.yml` 通过 `spring.config.import: optional:file:.env[.properties]` 自动加载 `.env`，`vaxt.security.jwt-secret` 等敏感配置通过 `${VAXT_JWT_SECRET:}` 注入。
+`src/main/resources/application.yml` loads `.env` automatically via `spring.config.import: optional:file:.env[.properties]`, injecting secrets such as `vaxt.security.jwt-secret: "${VAXT_JWT_SECRET:}"`.
 
-### 2. 启动与启用能力
+### 2. Application Startup & Built-in Capabilities
 
-入口类 `VaxtTemplateApplication` 启用了 `@EnableVaxtRedisson`：
-- 自动接管 `CaptchaStore` 与 `TokenRevocationStore` 至 Redis（基于 Redisson `JsonJacksonCodec` 与 `RedisTemplate` JSON 序列化）。
-- 注入 `DistributedLockHelper` 与 `DistributedRateLimiter`（已在 `PayOrder` 切片中演示分布式锁用法）。
+`VaxtTemplateApplication` is annotated with `@EnableVaxtRedisson`:
+- Automatically switches `CaptchaStore` and `TokenRevocationStore` to Redis (backed by Redisson `JsonJacksonCodec` and JSON-serialized `RedisTemplate`).
+- Provides `DistributedLockHelper` and `DistributedRateLimiter` (demonstrated in the `PayOrder` slice).
 
-### 3. 运行测试
+### 3. Run Tests
 
 ```bash
 ./mvnw clean test
 ```
 
-测试套件涵盖：
-- `ArchitectureGuardTest`（ArchUnit 架构守卫：`domain/` 零 Spring/IO/ORM 依赖、模块间零直接耦合、Controller 显式返回 `ApiResponse`）
-- `OrderDeciderTest`（零 Spring、零 Mock 纯领域单测）
-- `AuthSliceTest`、`CreateOrderSliceTest`、`CreateTagSliceTest`（MockMvc 端到端切片测试，使用 H2 + `test-schema.sql`）
+The test suite includes:
+- `ArchitectureGuardTest` (ArchUnit rules: zero Spring/IO/ORM dependencies in `domain/`, zero direct coupling between modules, controllers must explicitly return `ApiResponse`)
+- `OrderDeciderTest` (zero-Spring, zero-Mock pure domain unit tests)
+- `AuthSliceTest`, `CreateOrderSliceTest`, `CreateTagSliceTest` (end-to-end MockMvc slice tests using H2 + `test-schema.sql`)
 
-## 工程结构
+## Project Structure
 
-- `shared/`：业务级共享内核
-  - `shared/vo/`：业务共享值对象（如 `Money`、`Email`）
-  - `shared/domain/`：跨域纯函数策略（如 `TaxCalculationPolicy`）
-  - `shared/events/`：跨模块集成事件（如 `OrderPaidIntegrationEvent`）
-  - `shared/kernel/`：项目级共享内核扩展（`SharedKernelMarker`，`vaxt` 内核之外的自定义契约）
-  - `shared/port/`：项目级业务端口（如 `FileStoragePort`，具体实现放 `integrations/`）
-- `integrations/`：三方库集成与自定义扩展（按需创建子目录）
-  - `integrations/log/`：日志与审计事件监听（如 `AuthLogListener`）
-  - `integrations/persistence/`：MyBatis 持久化配置（`MyBatisConfig`，使用 `mybatis-spring-boot-starter:3.0.4`）
-  - `integrations/security/`、`integrations/mq/`、`integrations/external/`：按需扩展自定义认证组件、MQ 适配器或三方 SDK 适配器
-- `modules/auth/`：认证示例切片（`Login`、`GetProfile` 与示例 `InMemoryDemoUserCredentialsProvider`；`/auth/captcha`、`/auth/refresh`、`/auth/logout` 由 `vaxt` 自动提供）
-- `modules/order/`：核心复杂域示例
-  - `Sealed Interface` 状态机（`Order`）+ `VersionedAggregate` + `OrderDecider` 纯函数 + `OrderPricingPolicy`
-  - 切片：`CreateOrder`、`PayOrder`（`DistributedLockHelper` + `OrderPaidIntegrationEvent`）、`CancelOrder`、`GetOrderDetail`、`ListOrders`
-  - `subscribers/`：跨模块事件订阅预留目录
-- `modules/tag/`：简单 CRUD 支撑域示例（豁免 `Decider`）
-  - `Tag`、`TagError`、MyBatis `TagMapper`（`@Mapper` + SQL `LIMIT/OFFSET` 分页）、`TagRepository`
-  - 切片：`CreateTag`、`UpdateTag`、`DeleteTag`、`GetTagDetail`、`ListTags`（基于 `PageQuery` / `PageResult` 分页）
-- `resources/`：仅存放配置文件（**严禁创建 `db/migration/*.sql`**）
-- `.agents/skills/vaxt-template/SKILL.md`：随模板沉淀的专属业务开发 Agent Skill
+- `shared/`: Business-level shared kernel
+  - `shared/vo/`: Shared value objects (e.g., `Money`, `Email`)
+  - `shared/domain/`: Cross-domain pure policy functions (e.g., `TaxCalculationPolicy`)
+  - `shared/events/`: Cross-module integration events (e.g., `OrderPaidIntegrationEvent`)
+  - `shared/kernel/`: Project-level shared kernel extensions (`SharedKernelMarker`, custom contracts beyond `vaxt`)
+  - `shared/port/`: Project-level business ports (e.g., `FileStoragePort`, implemented under `integrations/`)
+- `integrations/`: Third-party integrations & custom extensions (add subdirectories as needed)
+  - `integrations/log/`: Logging and audit event listeners (e.g., `AuthLogListener`)
+  - `integrations/persistence/`: MyBatis persistence configuration (`MyBatisConfig`, using `mybatis-spring-boot-starter:3.0.4`)
+  - `integrations/security/`, `integrations/mq/`, `integrations/external/`: Optional extension slots for custom auth beans, MQ adapters, or external SDKs
+- `modules/auth/`: Authentication example slices (`Login`, `GetProfile`, and demo `InMemoryDemoUserCredentialsProvider`; `/auth/captcha`, `/auth/refresh`, `/auth/logout` are provided by `vaxt`)
+- `modules/order/`: Core complex domain example
+  - `Sealed Interface` state machine (`Order`) + `VersionedAggregate` + pure `OrderDecider` + `OrderPricingPolicy`
+  - Slices: `CreateOrder`, `PayOrder` (`DistributedLockHelper` + `OrderPaidIntegrationEvent`), `CancelOrder`, `GetOrderDetail`, `ListOrders`
+  - `subscribers/`: Reserved directory for cross-module event subscribers
+- `modules/tag/`: Simple CRUD supporting domain example (exempt from `Decider`)
+  - `Tag`, `TagError`, MyBatis `TagMapper` (`@Mapper` with SQL `LIMIT/OFFSET` pagination), `TagRepository`
+  - Slices: `CreateTag`, `UpdateTag`, `DeleteTag`, `GetTagDetail`, `ListTags` (paginated via `PageQuery` / `PageResult`)
+- `resources/`: Configuration files only (**never create `db/migration/*.sql`**)
+- `.agents/skills/vaxt-template/SKILL.md`: Dedicated Agent Skill encoding the project's architecture guardrails
