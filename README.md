@@ -56,4 +56,11 @@ The test suite includes:
   - `Tag`, `TagError`, MyBatis `TagMapper` (`@Mapper` with SQL `LIMIT/OFFSET` pagination), `TagRepository`
   - Slices: `CreateTag`, `UpdateTag`, `DeleteTag`, `GetTagDetail`, `ListTags` (paginated via `PageQuery` / `PageResult`)
 - `resources/`: Configuration files only (**never create `db/migration/*.sql`**)
-- `.agents/skills/vaxt-template/SKILL.md`: Dedicated Agent Skill encoding the project's architecture guardrails
+
+## Agent Skills (Recommended)
+
+Install the official `vaxt` and `vaxt-template` Agent Skills from [vaxt-skills](https://github.com/iamgusdev/vaxt-skills) so your AI coding assistant follows `vaxt` conventions, DDL-First guardrails, and Dual-Track Routing:
+
+```bash
+npx skills add iamgusdev/vaxt-skills
+```

@@ -56,4 +56,11 @@ cp .env.example .env
   - `Tag`、`TagError`、MyBatis `TagMapper`（`@Mapper` + SQL `LIMIT/OFFSET` 分页）、`TagRepository`
   - 切片：`CreateTag`、`UpdateTag`、`DeleteTag`、`GetTagDetail`、`ListTags`（基于 `PageQuery` / `PageResult` 分页）
 - `resources/`：仅存放配置文件（**严禁创建 `db/migration/*.sql`**）
-- `.agents/skills/vaxt-template/SKILL.md`：随模板沉淀的专属业务开发 Agent Skill
+
+## Agent Skills（推荐安装）
+
+推荐安装独立仓库 [vaxt-skills](https://github.com/iamgusdev/vaxt-skills) 中的 `vaxt` 与 `vaxt-template` 标准 Skill，帮助 AI 编程助手自动遵循 `vaxt` 用法、DDL-First 防字段幻觉与双轨制架构规范：
+
+```bash
+npx skills add iamgusdev/vaxt-skills
+```
