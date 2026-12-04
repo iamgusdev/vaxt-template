@@ -51,5 +51,5 @@ description: Vaxt 业务开发架构宪法 Skill。用于在基于 vaxt-template
    - 认证、验证码、Cookie、Token 刷新与注销复用 `vaxt` 底座能力。
 5. **自定义扩展包位约定**（按需创建，勿与 `vaxt` 底座重复）：
    - `shared/kernel/`、`shared/port/`：项目级内核扩展与跨模块端口（如 OSS、短信、支付网关）。
-   - `integrations/{security,redis,mq,persistence,audit,external}/`：三方库配置、自定义 `TokenProvider` / `CaptchaStore` / `TokenRevocationStore`、ORM 审计填充及三方 SDK 适配器。
+   - `integrations/{log,persistence,security,mq,external}/`：日志/审计监听（如 `AuthLogListener`）、MyBatis 持久化配置（`MyBatisConfig`）、自定义认证组件及三方 SDK 适配器；Redisson 分布式能力优先通过入口类 `@EnableVaxtRedisson` 复用 `vaxt` 底座。
    - `modules/<domain>/{subscribers,jobs}/`：模块内跨模块事件订阅者与定时任务。
