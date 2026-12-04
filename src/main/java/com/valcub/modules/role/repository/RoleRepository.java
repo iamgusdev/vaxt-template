@@ -1,0 +1,107 @@
+package com.valcub.modules.role.repository;
+
+import com.valcub.modules.role.domain.model.RoleDetail;
+import com.valcub.modules.role.domain.model.RoleGroup;
+import com.valcub.modules.role.domain.model.RoleMember;
+import com.valcub.vaxt.model.PageQuery;
+import com.valcub.vaxt.model.PageResult;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * MyBatis-backed repository for the {@code role} aggregate.
+ */
+@Repository
+public class RoleRepository {
+
+    private final RoleMapper mapper;
+
+    public RoleRepository(RoleMapper mapper) {
+        this.mapper = mapper;
+    }
+
+    public PageResult<RoleGroup> findPage(String q, PageQuery query) {
+        String keyword = q == null ? "" : q.strip();
+        long total = mapper.countByKeyword(keyword);
+        if (total == 0) {
+            return PageResult.empty(query);
+        }
+        List<RoleGroup> items = mapper.selectPage(keyword, query.offset(), query.size());
+        return PageResult.of(items, total, query);
+    }
+
+    public Optional<RoleGroup> findById(String id) {
+        return Optional.ofNullable(mapper.selectById(id));
+    }
+
+    public Optional<RoleDetail> findDetailById(String id) {
+        RoleGroup group = mapper.selectById(id);
+        if (group == null) {
+            return Optional.empty();
+        }
+        Set<String> menuIds = new LinkedHashSet<>(mapper.selectMenuIds(id));
+        Map<String, Set<String>> memberScopes = new LinkedHashMap<>();
+        for (RoleMapper.MemberScopeRow row : mapper.selectMemberRows(id)) {
+            Set<String> orgIds = memberScopes.computeIfAbsent(row.userId(), k -> new LinkedHashSet<>());
+            if (row.orgId() != null) {
+                orgIds.add(row.orgId());
+            }
+        }
+        List<RoleMember> members = memberScopes.entrySet().stream()
+                .map(entry -> new RoleMember(entry.getKey(), entry.getValue()))
+                .toList();
+        return Optional.of(new RoleDetail(group, menuIds, members));
+    }
+
+    public boolean existsByCode(String code, String excludeId) {
+        return mapper.countByCode(code, excludeId) > 0;
+    }
+
+    @Transactional
+    public void saveNew(RoleDetail detail, String actorId, String clientIp) {
+        RoleGroup group = detail.group();
+        mapper.insertGroup(group.id(), group.code(), group.name(), actorId, clientIp);
+        replaceAssociations(detail, actorId, clientIp);
+    }
+
+    @Transactional
+    public void saveUpdate(RoleDetail detail, String actorId, String clientIp) {
+        RoleGroup group = detail.group();
+        mapper.updateGroup(group.id(), group.code(), group.name(), actorId, clientIp);
+        replaceAssociations(detail, actorId, clientIp);
+    }
+
+    @Transactional
+    public void deleteById(String id) {
+        mapper.deleteMemberScopesByGroup(id);
+        mapper.deleteGroupMembers(id);
+        mapper.deleteGroupMenus(id);
+        mapper.deleteGroup(id);
+    }
+
+    private void replaceAssociations(RoleDetail detail, String actorId, String clientIp) {
+        String groupId = detail.group().id();
+        mapper.deleteGroupMenus(groupId);
+        for (String menuId : detail.menuIds()) {
+            mapper.insertGroupMenu(groupId, menuId, actorId, clientIp);
+        }
+
+        mapper.deleteMemberScopesByGroup(groupId);
+        mapper.deleteGroupMembers(groupId);
+        for (RoleMember member : detail.members()) {
+            RoleMapper.MemberInsertRow row = new RoleMapper.MemberInsertRow(
+                    groupId, member.userId(), actorId, clientIp);
+            mapper.insertGroupMember(row);
+            for (String orgId : member.organizationIds()) {
+                mapper.insertMemberScope(row.getId(), orgId, actorId, clientIp);
+            }
+        }
+    }
+}

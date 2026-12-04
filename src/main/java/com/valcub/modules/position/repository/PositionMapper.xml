@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.valcub.modules.position.repository.PositionMapper">
+
+    <select id="countByFilter" resultType="long">
+        SELECT COUNT(1) FROM sys_access_group WHERE kind = 'POSITION'
+        <if test="q != null and q != ''">
+            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%'))
+        </if>
+        <if test="organizationId != null and organizationId != ''">
+            AND org_id = #{organizationId}
+        </if>
+    </select>
+
+    <select id="selectPage" resultType="com.valcub.modules.position.domain.model.PositionGroup">
+        SELECT id, code, name, org_id AS organization_id FROM sys_access_group WHERE kind = 'POSITION'
+        <if test="q != null and q != ''">
+            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%'))
+        </if>
+        <if test="organizationId != null and organizationId != ''">
+            AND org_id = #{organizationId}
+        </if>
+        ORDER BY name, id LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="selectAll" resultType="com.valcub.modules.position.domain.model.PositionGroup">
+        SELECT id, code, name, org_id AS organization_id FROM sys_access_group WHERE kind = 'POSITION' ORDER BY name, id
+    </select>
+
+    <select id="selectById" resultType="com.valcub.modules.position.domain.model.PositionGroup">
+        SELECT id, code, name, org_id AS organization_id FROM sys_access_group WHERE id = #{id} AND kind = 'POSITION'
+    </select>
+
+    <select id="countByCode" resultType="long">
+        SELECT COUNT(1) FROM sys_access_group WHERE kind = 'POSITION' AND code = #{code}
+        <if test="excludeId != null">
+            AND id != #{excludeId}
+        </if>
+    </select>
+
+    <select id="selectMenuIds" resultType="string">
+        SELECT menu_id FROM sys_group_menu WHERE group_id = #{groupId} ORDER BY menu_id
+    </select>
+
+    <select id="selectPositionScope" resultType="string">
+        SELECT org_id FROM sys_data_scope WHERE position_id = #{positionId} ORDER BY org_id
+    </select>
+
+    <select id="selectMemberUserIds" resultType="string">
+        SELECT user_id FROM sys_group_member WHERE group_id = #{groupId} ORDER BY user_id
+    </select>
+
+    <insert id="insertGroup">
+        INSERT INTO sys_access_group (id, kind, code, name, org_id, create_by, create_time, create_ip)
+        VALUES (#{id}, 'POSITION', #{code}, #{name}, #{organizationId}, #{actorId}, CURRENT_TIMESTAMP(3), #{clientIp})
+    </insert>
+
+    <update id="updateGroup">
+        UPDATE sys_access_group
+        SET code = #{code}, name = #{name}, org_id = #{organizationId},
+            update_by = #{actorId}, update_time = CURRENT_TIMESTAMP(3), update_ip = #{clientIp}
+        WHERE id = #{id} AND kind = 'POSITION'
+    </update>
+
+    <delete id="deleteGroup">
+        DELETE FROM sys_access_group WHERE id = #{id} AND kind = 'POSITION'
+    </delete>
+
+    <delete id="deleteGroupMenus">
+        DELETE FROM sys_group_menu WHERE group_id = #{groupId}
+    </delete>
+
+    <insert id="insertGroupMenu">
+        INSERT INTO sys_group_menu (group_id, menu_id, create_by, create_time, create_ip)
+        VALUES (#{groupId}, #{menuId}, #{actorId}, CURRENT_TIMESTAMP(3), #{clientIp})
+    </insert>
+
+    <delete id="deletePositionScopes">
+        DELETE FROM sys_data_scope WHERE position_id = #{positionId}
+    </delete>
+
+    <insert id="insertPositionScope">
+        INSERT INTO sys_data_scope (position_id, org_id, create_by, create_time, create_ip)
+        VALUES (#{positionId}, #{orgId}, #{actorId}, CURRENT_TIMESTAMP(3), #{clientIp})
+    </insert>
+
+    <delete id="deleteGroupMembers">
+        DELETE FROM sys_group_member WHERE group_id = #{groupId}
+    </delete>
+
+    <insert id="insertGroupMember">
+        INSERT INTO sys_group_member (group_id, user_id, create_by, create_time, create_ip)
+        VALUES (#{groupId}, #{userId}, #{actorId}, CURRENT_TIMESTAMP(3), #{clientIp})
+    </insert>
+
+</mapper>

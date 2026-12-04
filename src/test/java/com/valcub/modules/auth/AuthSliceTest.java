@@ -28,7 +28,7 @@ class AuthSliceTest {
     TokenProvider tokenProvider;
 
     @Test
-    void captchaAndProfileSlicesWorkWithVaxt() throws Exception {
+    void captchaAndSessionSlicesWorkWithVaxt() throws Exception {
         mockMvc.perform(get("/auth/captcha"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
@@ -36,21 +36,21 @@ class AuthSliceTest {
 
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"demo\",\"password\":\"Demo@123\"}"))
+                        .content("{\"username\":\"admin\",\"password\":\"Admin@123\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("BIZ_AUTH_CAPTCHA_REQUIRED"));
 
         String token = tokenProvider.createToken(
-                new CurrentUser(1001L, "demo", Set.of("USER"), Map.of())
+                new CurrentUser(1L, "admin", Set.of("ADMIN", "USER"), Map.of())
         );
 
-        mockMvc.perform(get("/api/auth/profile")
-                        .header("Authorization", "Bearer " + token)
-                        .header("X-Forwarded-For", "203.0.113.55"))
+        mockMvc.perform(get("/auth/me")
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.username").value("demo"))
-                .andExpect(jsonPath("$.data.clientIp").value("203.0.113.55"));
+                .andExpect(jsonPath("$.data.username").value("admin"))
+                .andExpect(jsonPath("$.data.organization.id").value("org-root"))
+                .andExpect(jsonPath("$.data.menus").isArray());
     }
 }

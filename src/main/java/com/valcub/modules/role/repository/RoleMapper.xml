@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.valcub.modules.role.repository.RoleMapper">
+
+    <select id="countByKeyword" resultType="long">
+        SELECT COUNT(1) FROM sys_access_group WHERE kind = 'ROLE'
+        <if test="q != null and q != ''">
+            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%'))
+        </if>
+    </select>
+
+    <select id="selectPage" resultType="com.valcub.modules.role.domain.model.RoleGroup">
+        SELECT id, code, name FROM sys_access_group WHERE kind = 'ROLE'
+        <if test="q != null and q != ''">
+            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%'))
+        </if>
+        ORDER BY name, id LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="selectById" resultType="com.valcub.modules.role.domain.model.RoleGroup">
+        SELECT id, code, name FROM sys_access_group WHERE id = #{id} AND kind = 'ROLE'
+    </select>
+
+    <select id="countByCode" resultType="long">
+        SELECT COUNT(1) FROM sys_access_group WHERE kind = 'ROLE' AND code = #{code}
+        <if test="excludeId != null">
+            AND id != #{excludeId}
+        </if>
+    </select>
+
+    <select id="selectMenuIds" resultType="string">
+        SELECT menu_id FROM sys_group_menu WHERE group_id = #{groupId} ORDER BY menu_id
+    </select>
+
+    <select id="selectMemberRows" resultType="com.valcub.modules.role.repository.RoleMapper$MemberScopeRow">
+        SELECT m.user_id, s.org_id
+        FROM sys_group_member m
+        LEFT JOIN sys_data_scope s ON s.role_member_id = m.id
+        WHERE m.group_id = #{groupId}
+        ORDER BY m.user_id, s.org_id
+    </select>
+
+    <insert id="insertGroup">
+        INSERT INTO sys_access_group (id, kind, code, name, org_id, create_by, create_time, create_ip)
+        VALUES (#{id}, 'ROLE', #{code}, #{name}, NULL, #{actorId}, CURRENT_TIMESTAMP(3), #{clientIp})
+    </insert>
+
+    <update id="updateGroup">
+        UPDATE sys_access_group
+        SET code = #{code}, name = #{name}, update_by = #{actorId},
+            update_time = CURRENT_TIMESTAMP(3), update_ip = #{clientIp}
+        WHERE id = #{id} AND kind = 'ROLE'
+    </update>
+
+    <delete id="deleteGroup">
+        DELETE FROM sys_access_group WHERE id = #{id} AND kind = 'ROLE'
+    </delete>
+
+    <delete id="deleteGroupMenus">
+        DELETE FROM sys_group_menu WHERE group_id = #{groupId}
+    </delete>
+
+    <insert id="insertGroupMenu">
+        INSERT INTO sys_group_menu (group_id, menu_id, create_by, create_time, create_ip)
+        VALUES (#{groupId}, #{menuId}, #{actorId}, CURRENT_TIMESTAMP(3), #{clientIp})
+    </insert>
+
+    <delete id="deleteMemberScopesByGroup">
+        DELETE FROM sys_data_scope
+        WHERE role_member_id IN (SELECT id FROM sys_group_member WHERE group_id = #{groupId})
+    </delete>
+
+    <delete id="deleteGroupMembers">
+        DELETE FROM sys_group_member WHERE group_id = #{groupId}
+    </delete>
+
+    <insert id="insertGroupMember" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sys_group_member (group_id, user_id, create_by, create_time, create_ip)
+        VALUES (#{groupId}, #{userId}, #{actorId}, CURRENT_TIMESTAMP(3), #{clientIp})
+    </insert>
+
+    <insert id="insertMemberScope">
+        INSERT INTO sys_data_scope (role_member_id, org_id, create_by, create_time, create_ip)
+        VALUES (#{roleMemberId}, #{orgId}, #{actorId}, CURRENT_TIMESTAMP(3), #{clientIp})
+    </insert>
+
+    <delete id="deleteMemberScopesByUserId">
+        DELETE FROM sys_data_scope
+        WHERE role_member_id IN (SELECT id FROM sys_group_member WHERE user_id = #{userId})
+    </delete>
+
+    <delete id="deleteGroupMembersByUserId">
+        DELETE FROM sys_group_member WHERE user_id = #{userId}
+    </delete>
+
+</mapper>

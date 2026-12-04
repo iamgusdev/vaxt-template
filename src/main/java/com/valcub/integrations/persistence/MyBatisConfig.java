@@ -6,9 +6,12 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * Official MyBatis Spring Boot integration configuration.
- * Only interfaces annotated with {@link Mapper} under {@code com.valcub.modules} are registered.
+ * Scans {@code com.valcub.modules} and {@code com.valcub.integrations.persistence} for {@link Mapper} interfaces.
  */
 @Configuration
-@MapperScan(basePackages = "com.valcub.modules", annotationClass = Mapper.class)
+@MapperScan(
+        basePackages = {"com.valcub.modules", "com.valcub.integrations.persistence"},
+        annotationClass = Mapper.class
+)
 public class MyBatisConfig {
 }

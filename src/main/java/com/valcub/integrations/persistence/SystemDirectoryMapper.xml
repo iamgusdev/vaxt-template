@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.valcub.integrations.persistence.SystemDirectoryMapper">
+
+    <select id="selectCurrentRevision" resultType="java.lang.Long">
+        SELECT revision FROM sys_access_revision WHERE id = 1
+    </select>
+
+    <update id="bumpRevision">
+        UPDATE sys_access_revision SET revision = revision + 1 WHERE id = 1
+    </update>
+
+    <update id="verifyAndBumpRevision">
+        UPDATE sys_access_revision SET revision = revision + 1 WHERE id = 1 AND revision = #{expectedRevision}
+    </update>
+
+    <update id="incrementUserSessionVersion">
+        UPDATE sys_user_session_version SET version = version + 1 WHERE user_id = #{userId}
+    </update>
+
+    <insert id="insertUserSessionVersion">
+        INSERT INTO sys_user_session_version (user_id, version) VALUES (#{userId}, 1)
+    </insert>
+
+    <select id="countEnabledOrganization" resultType="int">
+        SELECT COUNT(1) FROM sys_org WHERE id = #{organizationId} AND enabled = TRUE
+    </select>
+
+    <select id="countOrganizationReferences" resultType="int">
+        SELECT (
+            (SELECT COUNT(1) FROM sys_user WHERE dept_id = #{organizationId}) +
+            (SELECT COUNT(1) FROM sys_access_group WHERE org_id = #{organizationId}) +
+            (SELECT COUNT(1) FROM sys_data_scope WHERE org_id = #{organizationId})
+        )
+    </select>
+
+    <select id="selectAllUsers" resultType="com.valcub.shared.port.UserReadPort$UserSummary">
+        SELECT id, username, full_name AS fullName, dept_id AS organizationId,
+               enabled, mobile_number AS mobile, email
+        FROM sys_user
+        ORDER BY username, id
+    </select>
+
+    <select id="selectAllMenus" resultType="com.valcub.shared.port.MenuReadPort$MenuSummary">
+        SELECT id, parent_id AS parentId, name, kind, path, permission,
+               sort_order AS sortOrder, visible, cacheable, icon, open_in_new_tab AS openInNewTab
+        FROM sys_menu
+        ORDER BY parent_id, sort_order, id
+    </select>
+
+    <select id="selectOrganizations" resultType="com.valcub.shared.port.OrganizationReadPort$OrganizationSummary">
+        SELECT id, parent_id AS parentId, org_name AS name, org_level AS level, enabled
+        FROM sys_org
+        <if test="ids != null and !ids.isEmpty()">
+            WHERE id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+        </if>
+        ORDER BY org_name, id
+    </select>
+
+    <select id="countExistingOrganizations" resultType="int">
+        SELECT COUNT(DISTINCT id) FROM sys_org WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <select id="countExistingMenus" resultType="int">
+        SELECT COUNT(DISTINCT id) FROM sys_menu WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <select id="countExistingUsers" resultType="int">
+        SELECT COUNT(DISTINCT id) FROM sys_user WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <delete id="deleteUserSessionVersion">
+        DELETE FROM sys_user_session_version WHERE user_id = #{userId}
+    </delete>
+
+    <select id="selectOrganizationName" resultType="string">
+        SELECT org_name FROM sys_org WHERE id = #{organizationId}
+    </select>
+
+    <select id="countMenuReferences" resultType="int">
+        SELECT COUNT(1) FROM sys_group_menu WHERE menu_id = #{menuId}
+    </select>
+
+    <select id="selectGrantedPermissionsByUserId" resultType="string">
+        SELECT DISTINCT m.permission
+        FROM sys_group_member gm
+        JOIN sys_group_menu gmenu ON gmenu.group_id = gm.group_id
+        JOIN sys_menu m ON m.id = gmenu.menu_id
+        WHERE gm.user_id = #{userId}
+          AND m.permission IS NOT NULL
+    </select>
+
+</mapper>

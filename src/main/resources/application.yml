@@ -19,7 +19,7 @@ spring:
       database: "${REDIS_DB:0}"
 
 mybatis:
-  mapper-locations: classpath*:com/valcub/**/repository/*.xml
+  mapper-locations: classpath*:com/valcub/**/*.xml
   configuration:
     map-underscore-to-camel-case: true
     default-fetch-size: 100
@@ -35,7 +35,7 @@ vaxt:
     jwt-secret: "${VAXT_JWT_SECRET:}"
     jwt-expiration-seconds: 1800
     jwt-refresh-expiration-seconds: 604800
-    return-token-in-body: false
+    return-token-in-body: true
     captcha:
       enabled: true
       bind-client: true
