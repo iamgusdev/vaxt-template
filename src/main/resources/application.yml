@@ -19,7 +19,7 @@ spring:
       database: "${REDIS_DB:0}"
 
 mybatis:
-  mapper-locations: classpath*:mapper/**/*.xml
+  mapper-locations: classpath*:com/valcub/**/repository/*.xml
   configuration:
     map-underscore-to-camel-case: true
     default-fetch-size: 100
