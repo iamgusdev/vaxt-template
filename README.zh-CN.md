@@ -64,3 +64,7 @@ npx skills add iamgusdev/vaxt-skills
 ### 字典管理
 
 在已有系统管理库中依次执行 [MySQL 建表脚本](sql/dictionaries/schema.mysql.sql) 和 [初始化脚本](sql/dictionaries/seed.sql)。初始化创建四种系统字典和「系统管理 → 字典管理」菜单，为系统管理员角色（`SYSTEM_ADMINISTRATOR`）分配查询、新增、维护和删除权限。重复执行会保留已修改的标签、排序和后续授权。其他角色和岗位可通过原有菜单授权流程分配。重新登录后可看到新入口。
+
+登录后，前端通过 `GET /dictionary-options` 一次加载全部字典选项，切换业务菜单复用同一份数据。字典管理使用独立的 `/dictionaries` 接口和操作权限。
+
+升级已有安装时，也需依次执行上述两个脚本，以创建并初始化 `sys_dictionary_version`。字典变更和版本更新在同一事务提交。读取时按已提交版本访问 Redis，未命中时从数据库加载全量快照。

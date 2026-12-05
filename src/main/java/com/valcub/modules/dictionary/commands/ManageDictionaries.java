@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.security.SecureRandom;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 @RestController
@@ -37,6 +38,7 @@ public class ManageDictionaries {
 
     @PostMapping("/dictionaries")
     @PreAuthorize("hasAuthority('dictionaries:create')")
+    @Transactional
     public ApiResponse<Void> createType(@RequestBody JsonNode body) {
         var request = DictionaryRequest.read(body, "code", "name", "valueType");
         String code = request.text("code", 64);
@@ -53,6 +55,7 @@ public class ManageDictionaries {
         } catch (DuplicateKeyException ex) {
             throw new BizException("BIZ_DICTIONARY_DUPLICATE", "字典编码已存在", ex);
         }
+        advanceCatalogVersion();
         return ApiResponse.ok();
     }
 
@@ -68,6 +71,7 @@ public class ManageDictionaries {
         }
         checkRevision(mapper.updateType(code, request.text("name", 100), enabled, request.revision(),
                 nextRevision(type.revision())));
+        advanceCatalogVersion();
         return ApiResponse.ok();
     }
 
@@ -84,6 +88,7 @@ public class ManageDictionaries {
         }
         mapper.deleteItems(code);
         checkRevision(mapper.deleteType(code, revision));
+        advanceCatalogVersion();
         return ApiResponse.ok();
     }
 
@@ -113,6 +118,7 @@ public class ManageDictionaries {
             throw new BizException("BIZ_DICTIONARY_DUPLICATE", "同一字典中的值必须唯一", ex);
         }
         checkRevision(mapper.changeRevision(code, nextRevision(type.revision())));
+        advanceCatalogVersion();
         return ApiResponse.ok();
     }
 
@@ -129,7 +135,14 @@ public class ManageDictionaries {
         checkRevision(mapper.updateItem(code, id, request.text("label", 100), request.sortOrder(),
                 enabled, request.revision()));
         checkRevision(mapper.changeRevision(code, nextRevision(type.revision())));
+        advanceCatalogVersion();
         return ApiResponse.ok();
+    }
+
+    private void advanceCatalogVersion() {
+        if (mapper.advanceCatalogVersion(UUID.randomUUID().toString()) != 1) {
+            throw new IllegalStateException("Dictionary catalog version is missing");
+        }
     }
 
     private DictionaryType requireType(String code) {

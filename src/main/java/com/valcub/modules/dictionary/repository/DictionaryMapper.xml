@@ -6,6 +6,25 @@
         dict_code AS code, name, value_type, system_defined, enabled, revision
     </sql>
 
+    <select id="catalogVersion" resultType="string">
+        SELECT revision FROM sys_dictionary_version WHERE id = 1
+    </select>
+
+    <select id="snapshotRows" resultType="com.valcub.modules.dictionary.repository.DictionaryMapper$SnapshotRow">
+        SELECT v.revision AS version, d.dict_code AS code, d.value_type, i.value_text, i.label,
+               COALESCE(i.sort_order, 0) AS sort_order,
+               CASE WHEN i.enabled AND d.enabled THEN TRUE ELSE FALSE END AS enabled
+        FROM sys_dictionary_version v
+        LEFT JOIN sys_dictionary d ON 1 = 1
+        LEFT JOIN sys_dictionary_item i ON i.dict_code = d.dict_code
+        WHERE v.id = 1
+        ORDER BY d.dict_code, i.sort_order, i.id
+    </select>
+
+    <update id="advanceCatalogVersion">
+        UPDATE sys_dictionary_version SET revision = #{version} WHERE id = 1
+    </update>
+
     <select id="listTypes" resultType="com.valcub.modules.dictionary.domain.DictionaryType">
         SELECT <include refid="typeColumns"/> FROM sys_dictionary ORDER BY dict_code
     </select>

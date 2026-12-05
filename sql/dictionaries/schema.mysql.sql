@@ -20,3 +20,8 @@ CREATE TABLE IF NOT EXISTS sys_dictionary_item (
     KEY idx_dictionary_order (dict_code, sort_order, id),
     FOREIGN KEY (dict_code) REFERENCES sys_dictionary(dict_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS sys_dictionary_version (
+    id INT NOT NULL PRIMARY KEY,
+    revision CHAR(36) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=ascii;

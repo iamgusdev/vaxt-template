@@ -13,6 +13,15 @@ public interface DictionaryMapper {
     record StoredItem(String id, String code, String valueType, String valueText, String label,
                       int sortOrder, boolean enabled, boolean typeEnabled, long revision) {}
 
+    record SnapshotRow(String version, String code, String valueType, String valueText, String label,
+                       int sortOrder, boolean enabled) {}
+
+    String catalogVersion();
+
+    List<SnapshotRow> snapshotRows();
+
+    int advanceCatalogVersion(@Param("version") String version);
+
     List<DictionaryType> listTypes();
 
     DictionaryType getType(@Param("code") String code);

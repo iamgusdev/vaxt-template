@@ -3,6 +3,7 @@ package com.valcub.modules.dictionary.slices;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.valcub.shared.port.DictionaryReadPort;
+import com.valcub.shared.port.DictionaryOptionsQuery;
 import com.valcub.vaxt.model.CurrentUser;
 import com.valcub.vaxt.port.TokenProvider;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,7 @@ class DictionarySliceTest {
     @Autowired ObjectMapper json;
     @Autowired TokenProvider tokens;
     @Autowired DictionaryReadPort dictionaries;
+    @Autowired DictionaryOptionsQuery publicOptions;
 
     @Test
     void manageTypedValuesAndPreserveHistory() throws Exception {
@@ -60,22 +62,22 @@ class DictionarySliceTest {
                 "sortOrder", 2, "enabled", true, "revision", 1), "REQ_INVALID_PARAM");
         assertSuccess(put(items + "/" + id), admin, Map.of("label", "待交付", "sortOrder", 2, "enabled", false, "revision", 1));
         assertThat(dictionaries.accepts(code, 0)).isFalse();
-        assertThat(dictionaries.options(List.of(code)).get(code))
-                .containsExactly(new DictionaryReadPort.Option(0L, "待交付", 2, false));
+        assertThat(publicOptions.allOptions().get(code))
+                .containsExactly(new DictionaryOptionsQuery.Option(0L, "待交付", 2, false));
 
         assertSuccess(put(items + "/" + id), admin, Map.of("label", "待交付", "sortOrder", 2, "enabled", true, "revision", 2));
         assertSuccess(put(CATALOG + "/" + code), admin, Map.of("name", "已停用的字典", "enabled", false, "revision", typeRevision(code, admin)));
         assertThat(dictionaries.accepts(code, 0)).isFalse();
-        assertThat(dictionaries.options(List.of(code)).get(code).getFirst().enabled()).isFalse();
+        assertThat(publicOptions.allOptions().get(code).getFirst().enabled()).isFalse();
         assertThat(dictionaries.bindable(List.of(code), "integer")).isEmpty();
     }
 
     @Test
-    void systemDictionariesAndAreaOptionsAreProtected() throws Exception {
-        String users = token("users:query");
+    void authenticatedUsersCanReadAllOptionsButCannotManageSystemTypes() throws Exception {
+        String users = token();
         mvc.perform(get(CATALOG)).andExpect(status().isUnauthorized());
         mvc.perform(get(CATALOG).header("Authorization", users)).andExpect(status().isForbidden());
-        mvc.perform(get("/menus/dictionary-options").header("Authorization", users)).andExpect(status().isForbidden());
+        mvc.perform(get("/dictionary-options")).andExpect(status().isUnauthorized());
         mvc.perform(post(CATALOG).header("Authorization", token("dictionaries:query"))
                 .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
         String admin = token("dictionaries:create", "dictionaries:query", "dictionaries:update");
@@ -86,21 +88,14 @@ class DictionarySliceTest {
         assertFailure(put(CATALOG + "/sys.enabled/items/sys.enabled.false"), admin, Map.of("label", "停用", "sortOrder", 1,
                 "enabled", false, "revision", 0), "BIZ_DICTIONARY_PROTECTED");
 
-        var projection = response(get("/users/dictionary-options").param("code", "sys.menu-kind"), users, null).path("data");
-        assertThat(projection.size()).isEqualTo(2);
-        assertThat(projection.has("sys.menu-kind")).isFalse();
+        var projection = response(get("/dictionary-options"), users, null).path("data");
+        assertThat(projection.has("sys.menu-kind")).isTrue();
         assertThat(projection.path("sys.gender").get(0).path("value").isIntegralNumber()).isTrue();
         var disabled = projection.path("sys.enabled").get(1);
         assertThat(disabled.path("value").isBoolean()).isTrue();
         assertThat(disabled.path("value").booleanValue()).isFalse();
         assertThat(disabled.has("revision")).isFalse();
         assertThat(disabled.has("id")).isFalse();
-        for (String area : List.of("roles", "positions", "menus")) {
-            var areaOptions = response(get("/" + area + "/dictionary-options"), token(area + ":update"), null).path("data");
-            assertThat(areaOptions.path("sys.menu-kind").size()).isEqualTo(3);
-        }
-        assertThat(response(get("/organizations/dictionary-options"), token("organizations:create"), null)
-                .path("data").path("sys.enabled").size()).isEqualTo(2);
     }
 
     @Test

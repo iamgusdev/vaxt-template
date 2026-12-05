@@ -239,3 +239,8 @@ CREATE TABLE IF NOT EXISTS sys_dictionary_item (
     UNIQUE (dict_code, value_text)
 );
 CREATE TABLE IF NOT EXISTS sys_management_migration (name VARCHAR(64) PRIMARY KEY);
+
+CREATE TABLE IF NOT EXISTS sys_dictionary_version (
+    id INT NOT NULL PRIMARY KEY,
+    revision CHAR(36) NOT NULL
+);

@@ -25,6 +25,8 @@ class DictionaryInstallationTest {
                 DELETE FROM sys_group_menu WHERE group_id = 'role-admin'
                 AND menu_id IN ('system-dictionaries-create', 'system-dictionaries-delete')
                 """));
+        String versionQuery = "SELECT revision FROM sys_dictionary_version WHERE id = 1";
+        var catalogVersion = sql.queryForObject(versionQuery, String.class);
         long revision = sql.queryForObject("SELECT revision FROM sys_access_revision WHERE id = 1", Long.class);
         seed.execute(db);
         assertEquals("未填写", sql.queryForObject("""
@@ -34,6 +36,7 @@ class DictionaryInstallationTest {
         assertEquals(3, sql.queryForObject("""
                 SELECT COUNT(*) FROM sys_group_menu WHERE group_id = 'role-admin' AND menu_id LIKE 'system-dictionaries%'
                 """, Integer.class));
+        assertEquals(catalogVersion, sql.queryForObject(versionQuery, String.class));
         assertEquals(revision, sql.queryForObject("SELECT revision FROM sys_access_revision WHERE id = 1", Long.class));
     }
 }
