@@ -83,23 +83,33 @@ public class ManageDictionaries {
 
     @PutMapping("/dictionaries/{code}/draft")
     @PreAuthorize("""
-            hasAnyAuthority('dictionaries:create', 'dictionaries:update')
+            hasAnyAuthority('dictionaries:create', 'dictionaries:update', 'dictionaries:delete')
             and (!#body.has('newItems') or hasAuthority('dictionaries:create'))
             and ((!#body.has('info') and !#body.has('updatedItems')) or hasAuthority('dictionaries:update'))
+            and (!#body.has('deletedItems') or hasAuthority('dictionaries:delete'))
             """)
     @Transactional
     public ApiResponse<Void> saveDraft(@PathVariable String code, @RequestBody JsonNode body) {
-        var request = DictionaryRequest.read(body, "revision", "info", "newItems", "updatedItems");
+        var request = DictionaryRequest.read(body, "revision", "info", "newItems", "updatedItems", "deletedItems");
         var info = request.optionalObject("info", "name", "enabled");
         var newItems = newItems(request);
         var updatedItems = request.array("updatedItems", "id", "label", "sortOrder", "enabled", "revision");
-        if (info == null && newItems.isEmpty() && updatedItems.isEmpty()) {
+        var deletedItems = request.array("deletedItems", "id", "revision").stream()
+                .map(item -> new DictionaryMapper.ItemRevision(item.text("id", 64), item.revision()))
+                .toList();
+        if (info == null && newItems.isEmpty() && updatedItems.isEmpty() && deletedItems.isEmpty()) {
             throw DictionaryRequest.invalid("请提交字典信息或字典项的修改");
         }
         var type = requireType(code);
+        if (type.systemDefined() && !deletedItems.isEmpty()) {
+            throw new BizException("BIZ_DICTIONARY_PROTECTED", "系统字典项不能删除");
+        }
         String name = info == null ? type.name() : info.text("name", 100);
         boolean enabled = info == null ? type.enabled() : info.enabled();
         updateType(type, name, enabled, request.revision());
+        if (!deletedItems.isEmpty() && mapper.deleteSelectedItems(type.code(), deletedItems) != deletedItems.size()) {
+            throw revisionConflict();
+        }
         for (var item : newItems) {
             insertItem(type, enabled, item);
         }
@@ -157,7 +167,7 @@ public class ManageDictionaries {
     }
 
     private static List<DictionaryRequest> newItems(DictionaryRequest request) {
-        return request.array("newItems", "value", "label", "sortOrder");
+        return request.array("newItems", "value", "label", "sortOrder", "enabled");
     }
 
     private void updateType(DictionaryType type, String name, boolean enabled, long revision) {
@@ -179,8 +189,9 @@ public class ManageDictionaries {
             throw DictionaryRequest.invalid("value 与字典类型不符、超出支持范围或包含首尾空白");
         }
         int order = request.body().has("sortOrder") ? request.sortOrder() : 0;
+        boolean itemEnabled = !request.body().has("enabled") || request.enabled();
         try {
-            mapper.createItem(String.valueOf(ids.nextId()), type.code(), value, request.text("label", 100), order);
+            mapper.createItem(String.valueOf(ids.nextId()), type.code(), value, request.text("label", 100), order, itemEnabled);
         } catch (DuplicateKeyException ex) {
             throw new BizException("BIZ_DICTIONARY_DUPLICATE", "同一字典中的值必须唯一", ex);
         }

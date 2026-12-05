@@ -77,13 +77,20 @@
         DELETE FROM sys_dictionary_item WHERE dict_code = #{code}
     </delete>
 
+    <delete id="deleteSelectedItems">
+        DELETE FROM sys_dictionary_item WHERE dict_code = #{code} AND (id, revision) IN
+        <foreach collection="items" item="item" open="(" separator="," close=")">
+            (#{item.id}, #{item.revision})
+        </foreach>
+    </delete>
+
     <delete id="deleteType">
         DELETE FROM sys_dictionary WHERE dict_code = #{code} AND revision = #{revision} AND system_defined = FALSE
     </delete>
 
     <insert id="createItem">
         INSERT INTO sys_dictionary_item (id, dict_code, value_text, label, sort_order, enabled, revision)
-        VALUES (#{id}, #{code}, #{value}, #{label}, #{sortOrder}, TRUE, 0)
+        VALUES (#{id}, #{code}, #{value}, #{label}, #{sortOrder}, #{enabled}, 0)
     </insert>
 
     <update id="updateItem">

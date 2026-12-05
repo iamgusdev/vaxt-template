@@ -79,11 +79,13 @@ class DictionarySliceTest {
         String creator = token("dictionaries:create", "dictionaries:query");
         String code = "delivery.aggregate-create";
         String path = CATALOG + "/" + code;
-        var no = Map.of("value", false, "label", "未完成", "sortOrder", 1);
+        var no = Map.of("value", false, "label", "未完成", "sortOrder", 1, "enabled", false);
         var yes = Map.of("value", true, "label", "已完成", "sortOrder", 2);
         String previousVersion = mapper.catalogVersion();
         assertFailure(post(CATALOG), creator, Map.of("code", code, "name", "完成状态", "valueType", "boolean",
                 "newItems", List.of(no, no)), "BIZ_DICTIONARY_DUPLICATE");
+        assertFailure(post(CATALOG), creator, Map.of("code", code, "name", "完成状态", "valueType", "boolean",
+                "newItems", List.of(Map.of("value", false, "label", "未完成", "enabled", "false"))), "REQ_INVALID_PARAM");
         assertFailure(get(path + "/items"), creator, null, "BIZ_DICTIONARY_NOT_FOUND");
         assertThat(mapper.catalogVersion()).isEqualTo(previousVersion);
         assertThat(publicOptions.allOptions()).doesNotContainKey(code);
@@ -92,7 +94,7 @@ class DictionarySliceTest {
                 "newItems", List.of(no, yes)));
         assertThat(mapper.catalogVersion()).isNotEqualTo(previousVersion);
         assertThat(publicOptions.allOptions().get(code)).containsExactly(
-                new DictionaryOptionsQuery.Option(false, "未完成", 1, true),
+                new DictionaryOptionsQuery.Option(false, "未完成", 1, false),
                 new DictionaryOptionsQuery.Option(true, "已完成", 2, true));
     }
 
@@ -134,9 +136,11 @@ class DictionarySliceTest {
     void draftChecksEachWritePermissionAndProtectsSystemValues() throws Exception {
         String creator = token("dictionaries:create", "dictionaries:query");
         String editor = token("dictionaries:update", "dictionaries:query");
+        String deleter = token("dictionaries:delete");
         String admin = token("dictionaries:create", "dictionaries:update", "dictionaries:query");
         String code = "delivery.aggregate-permissions";
-        String path = CATALOG + "/" + code + "/draft";
+        String typePath = CATALOG + "/" + code;
+        String path = typePath + "/draft";
         assertSuccess(post(CATALOG), creator, Map.of("code", code, "name", "待维护", "valueType", "string"));
         long revision = typeRevision(code, creator);
         var add = List.of(Map.of("value", "a", "label", "甲"));
@@ -146,6 +150,17 @@ class DictionarySliceTest {
         assertSuccess(put(path), creator, Map.of("revision", revision, "newItems", add));
         assertSuccess(put(path), editor, Map.of("revision", typeRevision(code, editor), "info", info));
         assertThat(mapper.getType(code).name()).isEqualTo("已维护");
+        long currentRevision = typeRevision(code, editor);
+        var item = response(get(typePath + "/items"), editor, null).path("data").get(0);
+        var removed = List.of(itemRevision(item));
+        var deletion = Map.of("revision", currentRevision, "deletedItems", removed);
+        mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(deletion)))
+                .andExpect(status().isUnauthorized());
+        assertForbidden(put(path), editor, deletion);
+        assertForbidden(put(path), deleter, Map.of("revision", currentRevision, "info", info, "deletedItems", removed));
+        assertForbidden(put(path), deleter, Map.of("revision", currentRevision, "newItems", add, "deletedItems", removed));
+        assertSuccess(put(path), deleter, deletion);
+        assertThat(publicOptions.allOptions().get(code)).isEmpty();
 
         String system = CATALOG + "/sys.enabled/draft";
         long systemRevision = typeRevision("sys.enabled", admin);
@@ -154,6 +169,54 @@ class DictionarySliceTest {
         assertFailure(put(system), admin, Map.of("revision", systemRevision, "updatedItems", List.of(Map.of(
                 "id", "sys.enabled.false", "label", "停用", "sortOrder", 1, "enabled", false, "revision", 0))),
                 "BIZ_DICTIONARY_PROTECTED");
+        assertFailure(put(system), deleter, Map.of("revision", systemRevision, "deletedItems", List.of(Map.of(
+                "id", "sys.enabled.false", "revision", 0))), "BIZ_DICTIONARY_PROTECTED");
+        assertThat(dictionaries.accepts("sys.enabled", false)).isTrue();
+    }
+
+    @Test
+    void deleteItemsWithOtherDraftChangesOrRollBackAllOfThem() throws Exception {
+        String admin = token("dictionaries:create", "dictionaries:update", "dictionaries:delete", "dictionaries:query");
+        String code = "delivery.aggregate-item-delete";
+        String path = CATALOG + "/" + code;
+        String itemsPath = path + "/items";
+        String draftPath = path + "/draft";
+        assertSuccess(post(CATALOG), admin, Map.of("code", code, "name", "原名称", "valueType", "string",
+                "newItems", List.of(Map.of("value", "a", "label", "甲", "sortOrder", 1),
+                        Map.of("value", "b", "label", "乙", "sortOrder", 2),
+                        Map.of("value", "c", "label", "丙", "sortOrder", 3))));
+        var original = response(get(itemsPath), admin, null).path("data");
+        var first = itemRevision(original.get(0));
+        var second = itemRevision(original.get(1));
+        var third = original.get(2);
+        long revision = typeRevision(code, admin);
+        String previousVersion = mapper.catalogVersion();
+        var info = Map.of("name", "新名称", "enabled", true);
+        var additions = List.of(Map.of("value", "a", "label", "替换甲", "sortOrder", 1, "enabled", false));
+        var update = Map.of("id", third.path("id").asText(), "label", "更新丙", "sortOrder", 2, "enabled", true,
+                "revision", third.path("revision").asLong());
+        var staleSecond = Map.of("id", original.get(1).path("id").asText(), "revision", 1);
+        assertFailure(put(draftPath), admin, Map.of("revision", revision, "info", info, "newItems", additions,
+                "updatedItems", List.of(update), "deletedItems", List.of(first, staleSecond)),
+                "BIZ_DICTIONARY_REVISION_CONFLICT");
+        assertFailure(put(draftPath), admin, Map.of("revision", revision, "deletedItems", List.of(first, first)),
+                "BIZ_DICTIONARY_REVISION_CONFLICT");
+        assertFailure(put(draftPath), admin, Map.of("revision", revision, "deletedItems", List.of(first),
+                "newItems", List.of(Map.of("value", "b", "label", "重复乙"))), "BIZ_DICTIONARY_DUPLICATE");
+        assertThat(mapper.getType(code).name()).isEqualTo("原名称");
+        assertThat(typeRevision(code, admin)).isEqualTo(revision);
+        assertThat(mapper.catalogVersion()).isEqualTo(previousVersion);
+        assertThat(response(get(itemsPath), admin, null).path("data")).isEqualTo(original);
+
+        assertSuccess(put(draftPath), admin, Map.of("revision", revision, "info", info, "newItems", additions,
+                "updatedItems", List.of(update), "deletedItems", List.of(first, second)));
+        assertThat(mapper.getType(code).name()).isEqualTo("新名称");
+        assertThat(mapper.catalogVersion()).isNotEqualTo(previousVersion);
+        var after = response(get(itemsPath), admin, null).path("data");
+        assertThat(after.get(0).path("id").asText()).isNotEqualTo(original.get(0).path("id").asText());
+        assertThat(publicOptions.allOptions().get(code)).containsExactly(
+                new DictionaryOptionsQuery.Option("a", "替换甲", 1, false),
+                new DictionaryOptionsQuery.Option("c", "更新丙", 2, true));
     }
 
     @Test
@@ -361,6 +424,10 @@ class DictionarySliceTest {
             }
         }
         return null;
+    }
+
+    private static Map<String, Object> itemRevision(JsonNode item) {
+        return Map.of("id", item.path("id").asText(), "revision", item.path("revision").asLong());
     }
 
     private long typeRevision(String code, String user) throws Exception {

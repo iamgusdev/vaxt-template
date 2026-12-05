@@ -16,6 +16,8 @@ public interface DictionaryMapper {
     record SnapshotRow(String version, String code, String valueType, String valueText, String label,
                        int sortOrder, boolean enabled) {}
 
+    record ItemRevision(String id, long revision) {}
+
     String catalogVersion();
 
     List<SnapshotRow> snapshotRows();
@@ -44,10 +46,12 @@ public interface DictionaryMapper {
 
     int deleteItems(@Param("code") String code);
 
+    int deleteSelectedItems(@Param("code") String code, @Param("items") List<ItemRevision> items);
+
     int deleteType(@Param("code") String code, @Param("revision") long revision);
 
     int createItem(@Param("id") String id, @Param("code") String code, @Param("value") String value,
-                   @Param("label") String label, @Param("sortOrder") int sortOrder);
+                   @Param("label") String label, @Param("sortOrder") int sortOrder, @Param("enabled") boolean enabled);
 
     int updateItem(@Param("code") String code, @Param("id") String id, @Param("label") String label,
                    @Param("sortOrder") int sortOrder, @Param("enabled") boolean enabled,
