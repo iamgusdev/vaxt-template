@@ -17,13 +17,17 @@ public interface SystemDirectoryMapper {
 
     Long selectCurrentRevision();
 
+    Long selectRevisionForUpdate();
+
     int bumpRevision();
 
     int verifyAndBumpRevision(@Param("expectedRevision") long expectedRevision);
 
-    int incrementUserSessionVersion(@Param("userId") String userId);
+    Long selectUserSessionVersion(@Param("userId") String userId);
 
-    int insertUserSessionVersion(@Param("userId") String userId);
+    int upsertUserSessionVersion(@Param("userId") String userId);
+
+    int upsertUserSessionVersions(@Param("userIds") Collection<String> userIds);
 
     int deleteUserSessionVersion(@Param("userId") String userId);
 
@@ -35,13 +39,21 @@ public interface SystemDirectoryMapper {
 
     int countMenuReferences(@Param("menuId") String menuId);
 
+    List<String> selectGrantedMenuIdsByUserId(@Param("userId") String userId);
+
     List<String> selectGrantedPermissionsByUserId(@Param("userId") String userId);
+
+    List<String> selectAllPermissionCodes();
+
+    List<String> selectRoleCodesByUserId(@Param("userId") String userId);
 
     List<UserSummary> selectAllUsers();
 
     List<MenuSummary> selectAllMenus();
 
-    List<OrganizationSummary> selectOrganizations(@Param("ids") Collection<String> ids);
+    List<OrganizationSummary> selectAllOrganizations();
+
+    List<OrganizationSummary> selectOrganizationsByIds(@Param("ids") Collection<String> ids);
 
     int countExistingOrganizations(@Param("ids") Collection<String> ids);
 

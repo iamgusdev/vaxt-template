@@ -8,7 +8,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * MyBatis mapper for {@code sys_user} and related {@code sys_group_member} cleanup.
+ * MyBatis mapper for {@code sys_user}.
  */
 @Mapper
 public interface UserMapper {

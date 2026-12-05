@@ -36,11 +36,11 @@ class MenuSliceTest {
     @Test
     void menuCrudTreeReorderOptionsAndDeleteWorkEndToEnd() throws Exception {
         String token = tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("ADMIN"), Map.of())
+                new CurrentUser(1L, "admin", Set.of("menus:query", "menus:create", "menus:update", "menus:delete", "menus:reorder"), Map.of())
         );
 
         // 1. Create a PAGE menu under 'system'
-        MvcResult createPageRes = mockMvc.perform(post("/system/menus")
+        MvcResult createPageRes = mockMvc.perform(post("/menus")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -61,7 +61,7 @@ class MenuSliceTest {
         long rev1 = pageJson.path("data").path("revision").asLong();
 
         // 2. Create two BUTTON menus under the new page
-        MvcResult btn1Res = mockMvc.perform(post("/system/menus")
+        MvcResult btn1Res = mockMvc.perform(post("/menus")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -78,7 +78,7 @@ class MenuSliceTest {
         String btn1Id = objectMapper.readTree(btn1Res.getResponse().getContentAsString())
                 .path("data").path("id").asText();
 
-        MvcResult btn2Res = mockMvc.perform(post("/system/menus")
+        MvcResult btn2Res = mockMvc.perform(post("/menus")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -97,7 +97,7 @@ class MenuSliceTest {
         long revAfterBtns = btn2Json.path("data").path("revision").asLong();
 
         // 3. Stale revision update fails with BIZ_MENU_REVISION_CONFLICT
-        mockMvc.perform(post("/system/menus/{id}", pageId)
+        mockMvc.perform(post("/menus/{id}", pageId)
                         .param("revision", String.valueOf(rev1))
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -114,7 +114,7 @@ class MenuSliceTest {
                 .andExpect(jsonPath("$.code").value("BIZ_MENU_REVISION_CONFLICT"));
 
         // 4. Current revision update succeeds
-        MvcResult updateRes = mockMvc.perform(post("/system/menus/{id}", pageId)
+        MvcResult updateRes = mockMvc.perform(post("/menus/{id}", pageId)
                         .param("revision", String.valueOf(revAfterBtns))
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -133,7 +133,7 @@ class MenuSliceTest {
                 .path("data").path("revision").asLong();
 
         // 5. Reorder buttons
-        mockMvc.perform(post("/system/menus/order")
+        mockMvc.perform(post("/menus/order")
                         .param("revision", String.valueOf(revAfterUpdate))
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -147,42 +147,42 @@ class MenuSliceTest {
                 .andExpect(jsonPath("$.success").value(true));
 
         // 6. Query endpoints: search, tree, options
-        mockMvc.perform(get("/system/menus")
+        mockMvc.perform(get("/menus")
                         .param("q", "Audit Logs Updated")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.items[0].name").value("Audit Logs Updated"));
 
-        mockMvc.perform(get("/system/menus/tree")
+        mockMvc.perform(get("/menus/tree")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].item.id").value("system"));
 
-        mockMvc.perform(get("/system/menus/options/menus/create")
+        mockMvc.perform(get("/menus/options/menus/create")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
         // 7. Delete page before children fails, then delete children and page succeeds
-        mockMvc.perform(post("/system/menus/{id}/delete", pageId)
+        mockMvc.perform(post("/menus/{id}/delete", pageId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("BIZ_MENU_HAS_CHILDREN"));
 
-        mockMvc.perform(post("/system/menus/{id}/delete", btn1Id)
+        mockMvc.perform(post("/menus/{id}/delete", btn1Id)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        mockMvc.perform(post("/system/menus/{id}/delete", btn2Id)
+        mockMvc.perform(post("/menus/{id}/delete", btn2Id)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        mockMvc.perform(post("/system/menus/{id}/delete", pageId)
+        mockMvc.perform(post("/menus/{id}/delete", pageId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));

@@ -5,7 +5,7 @@
     <select id="findByUsername" resultType="com.valcub.modules.auth.repository.AuthAccountMapper$DbUserRecord">
         SELECT id, username, password, full_name AS fullName, dept_id AS deptId, enabled
         FROM sys_user
-        WHERE username = #{username}
+        WHERE LOWER(username) = LOWER(#{username})
     </select>
 
     <select id="findById" resultType="com.valcub.modules.auth.repository.AuthAccountMapper$DbUserRecord">

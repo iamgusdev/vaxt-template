@@ -24,11 +24,13 @@ public record SysUser(
         String updateIp
 ) {
 
+    private static final int MIN_PASSWORD_LENGTH = 6;
     private static final int MAX_BCRYPT_BYTES = 72;
 
     public static boolean isValidRawPassword(String rawPassword) {
         return rawPassword != null
                 && !rawPassword.isBlank()
+                && rawPassword.length() >= MIN_PASSWORD_LENGTH
                 && rawPassword.getBytes(StandardCharsets.UTF_8).length <= MAX_BCRYPT_BYTES;
     }
 }

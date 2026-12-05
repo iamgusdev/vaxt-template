@@ -93,11 +93,22 @@ public final class PositionDecider {
         return Result.ok(CommandOutcome.of(current, new PositionEvent.PositionDeleted(current.id(), now)));
     }
 
+    public static Set<String> extractMenuIds(Set<String> menuIds) {
+        if (menuIds == null) {
+            return Set.of();
+        }
+        return menuIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .map(String::trim)
+                .collect(Collectors.toSet());
+    }
+
     public static Set<String> extractUserIds(List<PositionMember> members) {
         if (members == null) {
             return Set.of();
         }
         return members.stream()
+                .filter(member -> member != null)
                 .map(PositionMember::userId)
                 .filter(id -> id != null && !id.isBlank())
                 .map(String::trim)
@@ -143,6 +154,18 @@ public final class PositionDecider {
         if (positionScope == null || positionScope.isEmpty()) {
             return Result.err(PositionError.EMPTY_POSITION_SCOPE);
         }
+        for (String orgId : positionScope) {
+            if (orgId == null || orgId.isBlank()) {
+                return Result.err(PositionError.ORGANIZATION_NOT_FOUND);
+            }
+        }
+        if (menuIds != null) {
+            for (String menuId : menuIds) {
+                if (menuId == null || menuId.isBlank()) {
+                    return Result.err(PositionError.MENU_NOT_FOUND);
+                }
+            }
+        }
         if (codeExists) {
             return Result.err(PositionError.CODE_EXISTS);
         }
@@ -150,6 +173,9 @@ public final class PositionDecider {
         List<PositionMember> safeMembers = members == null ? List.of() : members;
         Set<String> seenUsers = new HashSet<>();
         for (PositionMember member : safeMembers) {
+            if (member == null) {
+                return Result.err(PositionError.DUPLICATE_MEMBER);
+            }
             String userId = member.userId() == null ? "" : member.userId().trim();
             if (userId.isEmpty() || !seenUsers.add(userId)) {
                 return Result.err(PositionError.DUPLICATE_MEMBER);

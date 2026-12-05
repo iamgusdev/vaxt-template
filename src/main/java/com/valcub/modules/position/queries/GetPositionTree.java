@@ -7,17 +7,17 @@ import com.valcub.shared.domain.TreeNode;
 import com.valcub.shared.port.OrganizationReadPort;
 import com.valcub.shared.port.OrganizationReadPort.OrganizationSummary;
 import com.valcub.vaxt.model.ApiResponse;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Vertical slice for fetching the organization-position tree ({@code GET /system/positions/tree}).
+ * Vertical slice for fetching the organization-position tree ({@code GET /positions/tree}).
  */
 @RestController
 public class GetPositionTree {
@@ -30,9 +30,10 @@ public class GetPositionTree {
         this.positionRepository = positionRepository;
     }
 
-    @GetMapping("/system/positions/tree")
+    @GetMapping("/positions/tree")
+    @PreAuthorize("hasAuthority('positions:query')")
     public ApiResponse<List<TreeNode<PositionTreeItem>>> handle() {
-        List<OrganizationSummary> organizations = organizationReadPort.listByIds(Set.of());
+        List<OrganizationSummary> organizations = organizationReadPort.listAll();
         Map<String, List<PositionGroup>> positionsByOrg = positionRepository.findAll().stream()
                 .filter(p -> p.organizationId() != null)
                 .collect(Collectors.groupingBy(PositionGroup::organizationId));

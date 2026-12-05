@@ -36,24 +36,24 @@ class UserSliceTest {
     @Test
     void userLifecycleSlicesWorkEndToEnd() throws Exception {
         String token = tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("ADMIN"), Map.of())
+                new CurrentUser(1L, "admin", Set.of("users:query", "users:create", "users:update", "users:delete"), Map.of())
         );
 
         // 1. Organization tree & options
-        mockMvc.perform(get("/system/users/tree")
+        mockMvc.perform(get("/users/tree")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].item.id").value("org-root"));
 
-        mockMvc.perform(get("/system/users/options/organizations/create")
+        mockMvc.perform(get("/users/options/organizations/create")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].id").value("org-root"));
 
         // 2. Create user
-        MvcResult createRes = mockMvc.perform(post("/system/users")
+        MvcResult createRes = mockMvc.perform(post("/users")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -75,7 +75,7 @@ class UserSliceTest {
                 .path("data").asText();
 
         // Duplicate username rejected
-        mockMvc.perform(post("/system/users")
+        mockMvc.perform(post("/users")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -92,7 +92,7 @@ class UserSliceTest {
                 .andExpect(jsonPath("$.code").value("BIZ_USER_USERNAME_DUPLICATE"));
 
         // 3. List users & capture revision
-        MvcResult listRes = mockMvc.perform(get("/system/users")
+        MvcResult listRes = mockMvc.perform(get("/users")
                         .param("q", "alice_slice")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -105,7 +105,7 @@ class UserSliceTest {
         long revision = firstItem.path("revision").asLong();
 
         // 4. Update user with current revision, then fail on stale revision
-        mockMvc.perform(post("/system/users/{id}", userId)
+        mockMvc.perform(post("/users/{id}", userId)
                         .param("revision", String.valueOf(revision))
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -120,7 +120,7 @@ class UserSliceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        mockMvc.perform(post("/system/users/{id}", userId)
+        mockMvc.perform(post("/users/{id}", userId)
                         .param("revision", String.valueOf(revision))
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -135,7 +135,7 @@ class UserSliceTest {
                 .andExpect(jsonPath("$.code").value("BIZ_USER_REVISION_CONFLICT"));
 
         // 5. Toggle status (disable created user, protect self)
-        mockMvc.perform(post("/system/users/{id}/status", userId)
+        mockMvc.perform(post("/users/{id}/status", userId)
                         .param("revision", String.valueOf(revision + 1))
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -143,7 +143,7 @@ class UserSliceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        mockMvc.perform(post("/system/users/1/status")
+        mockMvc.perform(post("/users/1/status")
                         .param("revision", String.valueOf(revision + 2))
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -153,7 +153,7 @@ class UserSliceTest {
                 .andExpect(jsonPath("$.code").value("BIZ_USER_SELF_PROTECTION"));
 
         // 6. Change password (mismatch rejected, match accepted)
-        mockMvc.perform(post("/system/users/{id}/password", userId)
+        mockMvc.perform(post("/users/{id}/password", userId)
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -166,7 +166,7 @@ class UserSliceTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("BIZ_USER_PASSWORD_MISMATCH"));
 
-        mockMvc.perform(post("/system/users/{id}/password", userId)
+        mockMvc.perform(post("/users/{id}/password", userId)
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -179,13 +179,13 @@ class UserSliceTest {
                 .andExpect(jsonPath("$.success").value(true));
 
         // 7. Delete (protect self, delete created user)
-        mockMvc.perform(post("/system/users/1/delete")
+        mockMvc.perform(post("/users/1/delete")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("BIZ_USER_SELF_PROTECTION"));
 
-        mockMvc.perform(post("/system/users/{id}/delete", userId)
+        mockMvc.perform(post("/users/{id}/delete", userId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));

@@ -75,8 +75,8 @@
                 AND dept_id = #{organizationId}
             </if>
             <if test="q != null and q != ''">
-                AND (LOWER(username) LIKE CONCAT('%', LOWER(#{q}), '%')
-                     OR LOWER(full_name) LIKE CONCAT('%', LOWER(#{q}), '%'))
+                AND (LOWER(username) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\'
+                     OR LOWER(full_name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\')
             </if>
         </where>
     </select>
@@ -90,8 +90,8 @@
                 AND dept_id = #{organizationId}
             </if>
             <if test="q != null and q != ''">
-                AND (LOWER(username) LIKE CONCAT('%', LOWER(#{q}), '%')
-                     OR LOWER(full_name) LIKE CONCAT('%', LOWER(#{q}), '%'))
+                AND (LOWER(username) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\'
+                     OR LOWER(full_name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\')
             </if>
         </where>
         ORDER BY create_time DESC, id DESC

@@ -2,6 +2,7 @@ package com.valcub.modules.organization.repository;
 
 import com.valcub.modules.organization.domain.model.OrganizationNode;
 import com.valcub.modules.organization.domain.rule.OrganizationDecider.LevelUpdate;
+import com.valcub.shared.kernel.SqlLikeUtils;
 import com.valcub.vaxt.model.PageQuery;
 import com.valcub.vaxt.model.PageResult;
 import org.springframework.stereotype.Repository;
@@ -28,7 +29,7 @@ public class OrganizationRepository {
     }
 
     public PageResult<OrganizationNode> search(String q, PageQuery page, long revision) {
-        String query = q == null ? "" : q.strip();
+        String query = SqlLikeUtils.escape(q);
         long total = mapper.countSearch(query);
         List<OrganizationNode> items = mapper.searchPage(query, page.offset(), page.size()).stream()
                 .map(row -> toDomain(row, revision))
@@ -69,9 +70,10 @@ public class OrganizationRepository {
     }
 
     private void applyCascades(List<LevelUpdate> cascades, String actorId, Instant now, String ip) {
-        for (LevelUpdate cascade : cascades) {
-            mapper.updateLevel(cascade.id(), cascade.level(), actorId, now, ip);
+        if (cascades == null || cascades.isEmpty()) {
+            return;
         }
+        mapper.updateLevels(cascades, actorId, now, ip);
     }
 
     private static OrganizationNode toDomain(OrganizationMapper.OrganizationRow row, long revision) {

@@ -1,5 +1,6 @@
 package com.valcub.modules.organization.repository;
 
+import com.valcub.modules.organization.domain.rule.OrganizationDecider.LevelUpdate;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -49,9 +50,8 @@ public interface OrganizationMapper {
             @Param("updateIp") String updateIp
     );
 
-    int updateLevel(
-            @Param("id") String id,
-            @Param("level") int level,
+    int updateLevels(
+            @Param("cascades") List<LevelUpdate> cascades,
             @Param("updateBy") String updateBy,
             @Param("updateTime") Instant updateTime,
             @Param("updateIp") String updateIp

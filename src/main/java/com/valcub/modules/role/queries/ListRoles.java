@@ -5,12 +5,13 @@ import com.valcub.modules.role.repository.RoleRepository;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.PageQuery;
 import com.valcub.vaxt.model.PageResult;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Vertical slice for listing roles ({@code GET /system/roles?q=&page=&size=}).
+ * Vertical slice for listing roles ({@code GET /roles?q=&page=&size=}).
  */
 @RestController
 public class ListRoles {
@@ -21,7 +22,8 @@ public class ListRoles {
         this.roleRepository = roleRepository;
     }
 
-    @GetMapping("/system/roles")
+    @GetMapping("/roles")
+    @PreAuthorize("hasAuthority('roles:query')")
     public ApiResponse<PageResult<RoleGroup>> handle(
             @RequestParam(defaultValue = "") String q,
             @RequestParam(defaultValue = "1") int page,

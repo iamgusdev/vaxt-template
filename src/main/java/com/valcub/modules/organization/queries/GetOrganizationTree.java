@@ -5,13 +5,14 @@ import com.valcub.modules.organization.repository.OrganizationRepository;
 import com.valcub.shared.domain.TreeNode;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.vaxt.model.ApiResponse;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
 /**
- * Vertical slice for retrieving the full organization tree ({@code GET /system/organizations/tree}).
+ * Vertical slice for retrieving the full organization tree ({@code GET /organizations/tree}).
  */
 @RestController
 public class GetOrganizationTree {
@@ -27,7 +28,8 @@ public class GetOrganizationTree {
         this.organizationRepository = organizationRepository;
     }
 
-    @GetMapping("/system/organizations/tree")
+    @PreAuthorize("hasAuthority('organizations:query')")
+    @GetMapping("/organizations/tree")
     public ApiResponse<List<TreeNode<OrganizationNode>>> handle() {
         long revision = accessRevisionPort.currentRevision();
         List<OrganizationNode> orgs = organizationRepository.findAll(revision);

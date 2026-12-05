@@ -46,10 +46,11 @@ cp .env.example .env
 - `integrations/`：三方库集成与自定义扩展（按需创建子目录）
   - `integrations/log/`：日志与审计事件监听（如 `AuthLogListener`）
   - `integrations/persistence/`：MyBatis 持久化配置（`MyBatisConfig` 扫描 `modules` 与 `integrations.persistence`、`MyBatisSystemDirectoryAdapter`、`SystemDirectoryMapper` + 同包 XML）
-  - `integrations/security/`、`integrations/mq/`、`integrations/external/`：按需扩展自定义认证组件、MQ 适配器或三方 SDK 适配器
+  - `integrations/security/`：会话版本校验拦截器（`SessionVersionInterceptor`、`WebSecurityMvcConfig`），可按需扩展自定义认证组件
+  - `integrations/mq/`、`integrations/external/`：按需扩展 MQ 适配器或三方 SDK 适配器
 - `modules/auth/`：认证切片（`Login`、`GetCurrentSession` `/auth/me` 与基于 MyBatis 的 `DatabaseUserCredentialsProvider`；`/auth/captcha`、`/auth/refresh`、`/auth/logout` 由 `vaxt` 自动提供）
-- `modules/menu/`、`modules/organization/`、`modules/role/`、`modules/position/`：Track A 核心复杂域模块（`Decider` + `DomainEvent` + `VersionedAggregate` + 同包 `*Mapper.xml`）
-- `modules/user/`：Track B 简单 CRUD 支撑域模块（豁免 `Decider`，扁平 `domain/` + `repository/` + `commands/` + `queries/`）
+- `modules/menu/`、`modules/organization/`、`modules/role/`、`modules/position/`：Track A 核心复杂域模块（`Decider` + `DomainEvent` + 全局 `sys_access_revision` 乐观并发控制 + `@PreAuthorize` + 同包 `*Mapper.xml`）
+- `modules/user/`：Track B 简单 CRUD 支撑域模块（豁免 `Decider`，扁平 `domain/` + `repository/` + `commands/` + `queries/`，`@PreAuthorize`）
 - `resources/`：仅存放配置文件（**严禁创建 `db/migration/*.sql`**）
 
 ## Agent Skills（推荐安装）

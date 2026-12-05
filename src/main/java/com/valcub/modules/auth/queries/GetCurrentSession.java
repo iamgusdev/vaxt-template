@@ -2,15 +2,22 @@ package com.valcub.modules.auth.queries;
 
 import com.valcub.modules.auth.repository.AuthAccountMapper;
 import com.valcub.modules.auth.repository.AuthAccountMapper.DbUserRecord;
+import com.valcub.shared.domain.DirectoryTree;
+import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.MenuReadPort;
 import com.valcub.shared.port.MenuReadPort.MenuSummary;
 import com.valcub.shared.port.OrganizationReadPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.CurrentUser;
+import org.springframework.security.authentication.CredentialsExpiredException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Vertical slice returning the authenticated user's session profile, permissions, and navigation menus ({@code GET /auth/me}).
@@ -47,33 +54,57 @@ public class GetCurrentSession {
 
     @GetMapping("/auth/me")
     public ApiResponse<SessionResponse> handle(CurrentUser user) {
-        String userId = String.valueOf(user.userId());
+        String userId = ActorId.resolve(user);
         DbUserRecord dbUser = authAccountMapper.findById(userId);
         if (dbUser == null) {
             dbUser = authAccountMapper.findByUsername(user.username());
         }
-        String fullName = dbUser != null ? dbUser.fullName() : user.username();
-        String orgId = dbUser != null ? dbUser.deptId() : null;
+        if (dbUser == null || !dbUser.enabled()) {
+            throw new CredentialsExpiredException("Account is unavailable");
+        }
+        String fullName = dbUser.fullName() != null ? dbUser.fullName() : dbUser.username();
+        String orgId = dbUser.deptId();
         String orgName = orgId != null ? organizationReadPort.findNameById(orgId) : null;
         OrganizationRef org = orgId != null ? new OrganizationRef(orgId, orgName == null ? orgId : orgName) : null;
 
-        List<MenuSummary> menus = menuReadPort.listAllMenus();
-        List<String> authorities = menus.stream()
-                .map(MenuSummary::permission)
-                .filter(p -> p != null && !p.isBlank())
-                .distinct()
-                .toList();
-        if (!user.roles().contains("ADMIN")) {
-            authorities = menuReadPort.listGrantedPermissionsByUserId(dbUser != null ? dbUser.id() : userId);
-        }
+        List<MenuSummary> allMenus = menuReadPort.listAllMenus();
+        Set<String> grantedIds = new HashSet<>(menuReadPort.listGrantedMenuIdsByUserId(dbUser.id()));
+        List<MenuSummary> menus = filterMenusWithAncestors(allMenus, grantedIds);
+        List<String> authorities = menuReadPort.listGrantedPermissionsByUserId(dbUser.id());
 
         return ApiResponse.ok(new SessionResponse(
-                dbUser != null ? dbUser.id() : userId,
-                user.username(),
+                dbUser.id(),
+                dbUser.username(),
                 fullName,
                 org,
                 authorities,
                 menus
         ));
+    }
+
+    private static List<MenuSummary> filterMenusWithAncestors(List<MenuSummary> allMenus, Set<String> grantedIds) {
+        if (grantedIds.isEmpty()) {
+            return List.of();
+        }
+        Map<String, MenuSummary> byId = new HashMap<>(allMenus.size());
+        for (MenuSummary menu : allMenus) {
+            byId.put(menu.id(), menu);
+        }
+        Set<String> visibleIds = new HashSet<>();
+        for (String id : grantedIds) {
+            String cursor = id;
+            Set<String> visited = new HashSet<>();
+            while (cursor != null && !DirectoryTree.ROOT.equals(cursor) && visited.add(cursor)) {
+                MenuSummary node = byId.get(cursor);
+                if (node == null) {
+                    break;
+                }
+                visibleIds.add(cursor);
+                cursor = node.parentId();
+            }
+        }
+        return allMenus.stream()
+                .filter(menu -> visibleIds.contains(menu.id()))
+                .toList();
     }
 }

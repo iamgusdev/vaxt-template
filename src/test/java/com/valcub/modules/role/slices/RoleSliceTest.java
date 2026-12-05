@@ -36,27 +36,27 @@ class RoleSliceTest {
     @Test
     void roleLifecycleAndOptionsWorkEndToEnd() throws Exception {
         String token = tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("ADMIN"), Map.of())
+                new CurrentUser(1L, "admin", Set.of("roles:query", "roles:create", "roles:update", "roles:delete", "positions:query", "positions:delete"), Map.of())
         );
 
-        mockMvc.perform(get("/system/roles/options/users/query")
+        mockMvc.perform(get("/roles/options/users/query")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].id").value("1"));
 
-        mockMvc.perform(get("/system/roles/options/menus/create")
+        mockMvc.perform(get("/roles/options/menus/create")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        mockMvc.perform(get("/system/roles/options/organizations/update")
+        mockMvc.perform(get("/roles/options/organizations/update")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].id").value("org-root"));
 
-        MvcResult createRes = mockMvc.perform(post("/system/roles")
+        MvcResult createRes = mockMvc.perform(post("/roles")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -79,7 +79,7 @@ class RoleSliceTest {
         String roleId = objectMapper.readTree(createRes.getResponse().getContentAsString())
                 .path("data").asText();
 
-        mockMvc.perform(get("/system/roles")
+        mockMvc.perform(get("/roles")
                         .header("Authorization", "Bearer " + token)
                         .param("q", "auditor"))
                 .andExpect(status().isOk())
@@ -87,7 +87,7 @@ class RoleSliceTest {
                 .andExpect(jsonPath("$.data.items[0].id").value(roleId))
                 .andExpect(jsonPath("$.data.items[0].code").value("role-auditor"));
 
-        MvcResult detailRes = mockMvc.perform(get("/system/roles/{id}", roleId)
+        MvcResult detailRes = mockMvc.perform(get("/roles/{id}", roleId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
@@ -100,7 +100,7 @@ class RoleSliceTest {
         JsonNode detailJson = objectMapper.readTree(detailRes.getResponse().getContentAsString());
         long revision = detailJson.path("data").path("revision").asLong();
 
-        mockMvc.perform(post("/system/roles/{id}", roleId)
+        mockMvc.perform(post("/roles/{id}", roleId)
                         .header("Authorization", "Bearer " + token)
                         .param("revision", String.valueOf(revision))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -121,7 +121,7 @@ class RoleSliceTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data").value(roleId));
 
-        mockMvc.perform(post("/system/roles/{id}", roleId)
+        mockMvc.perform(post("/roles/{id}", roleId)
                         .header("Authorization", "Bearer " + token)
                         .param("revision", String.valueOf(revision))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -142,16 +142,58 @@ class RoleSliceTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("BIZ_ROLE_REVISION_CONFLICT"));
 
-        mockMvc.perform(post("/system/roles/{id}/delete", roleId)
+        mockMvc.perform(post("/roles/{id}/delete", roleId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data").value(true));
 
-        mockMvc.perform(get("/system/roles/{id}", roleId)
+        mockMvc.perform(get("/roles/{id}", roleId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("BIZ_ROLE_NOT_FOUND"));
+    }
+
+    @Test
+    void roleAndPositionEndpointsIsolateAccessGroupsByKind() throws Exception {
+        String token = tokenProvider.createToken(
+                new CurrentUser(1L, "admin", Set.of("roles:query", "roles:create", "roles:update", "roles:delete", "positions:query", "positions:delete"), Map.of())
+        );
+
+        MvcResult createRoleRes = mockMvc.perform(post("/roles")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "code": "role-kind-iso",
+                                  "name": "Kind Isolation Role",
+                                  "menuIds": ["system-roles"],
+                                  "members": []
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andReturn();
+        String roleId = objectMapper.readTree(createRoleRes.getResponse().getContentAsString())
+                .path("data").asText();
+
+        try {
+            mockMvc.perform(get("/positions/{id}", roleId)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.code").value("BIZ_POSITION_NOT_FOUND"));
+
+            mockMvc.perform(post("/positions/{id}/delete", roleId)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.code").value("BIZ_POSITION_NOT_FOUND"));
+        } finally {
+            mockMvc.perform(post("/roles/{id}/delete", roleId)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk());
+        }
     }
 }

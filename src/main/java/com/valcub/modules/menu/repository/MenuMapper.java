@@ -70,9 +70,8 @@ public interface MenuMapper {
             @Param("updateIp") String updateIp
     );
 
-    int updateSortOrder(
-            @Param("id") String id,
-            @Param("sortOrder") int sortOrder,
+    int updateSortOrders(
+            @Param("ids") List<String> ids,
             @Param("updateBy") String updateBy,
             @Param("updateTime") Instant updateTime,
             @Param("updateIp") String updateIp
@@ -80,13 +79,13 @@ public interface MenuMapper {
 
     int deleteById(@Param("id") String id);
 
-    long countPermission(@Param("code") String code);
-
-    int insertPermission(
+    int upsertPermission(
             @Param("code") String code,
             @Param("name") String name,
             @Param("createBy") String createBy,
             @Param("createTime") Instant createTime,
             @Param("createIp") String createIp
     );
+
+    int deleteUnusedPermission(@Param("code") String code);
 }

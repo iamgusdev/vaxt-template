@@ -8,7 +8,8 @@ import com.valcub.vaxt.kernel.DomainError;
 public enum OrganizationError implements DomainError {
 
     NOT_FOUND("BIZ_ORG_NOT_FOUND", "Organization not found"),
-    INVALID_HIERARCHY("BIZ_ORG_INVALID_HIERARCHY", "Invalid organization hierarchy"),
+    INVALID_NAME("BIZ_ORG_INVALID_NAME", "Organization name is required"),
+    INVALID_HIERARCHY("BIZ_ORG_INVALID_HIERARCHY", "Invalid organization hierarchy or max depth exceeded"),
     HAS_CHILDREN("BIZ_ORG_HAS_CHILDREN", "Remove child organizations before deleting"),
     REFERENCED("BIZ_ORG_REFERENCED", "Organization is referenced by users, groups, or data scopes"),
     REVISION_CONFLICT("BIZ_ORG_REVISION_CONFLICT", "Access revision conflict, please refresh and retry"),

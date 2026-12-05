@@ -3,6 +3,7 @@ package com.valcub.modules.user.commands;
 import com.valcub.modules.user.domain.SysUser;
 import com.valcub.modules.user.domain.UserError;
 import com.valcub.modules.user.repository.UserRepository;
+import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.CurrentUser;
@@ -11,6 +12,7 @@ import com.valcub.vaxt.port.ClockProvider;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Vertical slice for changing a system user's password ({@code POST /system/users/{id}/password}).
+ * Vertical slice for changing a system user's password ({@code POST /users/{id}/password}).
  */
 @RestController
 public class ChangeUserPassword {
@@ -47,7 +49,8 @@ public class ChangeUserPassword {
         this.accessRevisionPort = accessRevisionPort;
     }
 
-    @PostMapping("/system/users/{id}/password")
+    @PostMapping("/users/{id}/password")
+    @PreAuthorize("hasAuthority('users:update')")
     @Transactional
     public ApiResponse<Boolean> handle(
             @PathVariable String id,
@@ -81,7 +84,7 @@ public class ChangeUserPassword {
                 current.createBy(),
                 current.createTime(),
                 current.createIp(),
-                String.valueOf(actor.userId()),
+                ActorId.resolve(actor),
                 clockProvider.now(),
                 ctx.clientIp()
         );

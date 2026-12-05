@@ -7,18 +7,18 @@ import com.valcub.shared.port.OrganizationReadPort.OrganizationSummary;
 import com.valcub.shared.port.UserReadPort;
 import com.valcub.shared.port.UserReadPort.UserSummary;
 import com.valcub.vaxt.model.ApiResponse;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Set;
 
 /**
  * Vertical slice providing user, menu, and organization options for position management.
  */
 @RestController
-@RequestMapping("/system/positions/options")
+@RequestMapping("/positions/options")
 public class ListPositionOptions {
 
     private final UserReadPort userReadPort;
@@ -35,18 +35,57 @@ public class ListPositionOptions {
         this.organizationReadPort = organizationReadPort;
     }
 
-    @GetMapping({"/users/query", "/users/create", "/users/update"})
-    public ApiResponse<List<UserSummary>> userOptions() {
+    @GetMapping("/users/query")
+    @PreAuthorize("hasAuthority('positions:query')")
+    public ApiResponse<List<UserSummary>> userOptionsForQuery() {
         return ApiResponse.ok(userReadPort.listAllUsers());
     }
 
-    @GetMapping({"/menus/query", "/menus/create", "/menus/update"})
-    public ApiResponse<List<MenuSummary>> menuOptions() {
+    @GetMapping("/users/create")
+    @PreAuthorize("hasAuthority('positions:create')")
+    public ApiResponse<List<UserSummary>> userOptionsForCreate() {
+        return ApiResponse.ok(userReadPort.listAllUsers());
+    }
+
+    @GetMapping("/users/update")
+    @PreAuthorize("hasAuthority('positions:update')")
+    public ApiResponse<List<UserSummary>> userOptionsForUpdate() {
+        return ApiResponse.ok(userReadPort.listAllUsers());
+    }
+
+    @GetMapping("/menus/query")
+    @PreAuthorize("hasAuthority('positions:query')")
+    public ApiResponse<List<MenuSummary>> menuOptionsForQuery() {
         return ApiResponse.ok(menuReadPort.listAllMenus());
     }
 
-    @GetMapping({"/organizations/query", "/organizations/create", "/organizations/update"})
-    public ApiResponse<List<OrganizationSummary>> organizationOptions() {
-        return ApiResponse.ok(organizationReadPort.listByIds(Set.of()));
+    @GetMapping("/menus/create")
+    @PreAuthorize("hasAuthority('positions:create')")
+    public ApiResponse<List<MenuSummary>> menuOptionsForCreate() {
+        return ApiResponse.ok(menuReadPort.listAllMenus());
+    }
+
+    @GetMapping("/menus/update")
+    @PreAuthorize("hasAuthority('positions:update')")
+    public ApiResponse<List<MenuSummary>> menuOptionsForUpdate() {
+        return ApiResponse.ok(menuReadPort.listAllMenus());
+    }
+
+    @GetMapping("/organizations/query")
+    @PreAuthorize("hasAuthority('positions:query')")
+    public ApiResponse<List<OrganizationSummary>> organizationOptionsForQuery() {
+        return ApiResponse.ok(organizationReadPort.listAll());
+    }
+
+    @GetMapping("/organizations/create")
+    @PreAuthorize("hasAuthority('positions:create')")
+    public ApiResponse<List<OrganizationSummary>> organizationOptionsForCreate() {
+        return ApiResponse.ok(organizationReadPort.listAll());
+    }
+
+    @GetMapping("/organizations/update")
+    @PreAuthorize("hasAuthority('positions:update')")
+    public ApiResponse<List<OrganizationSummary>> organizationOptionsForUpdate() {
+        return ApiResponse.ok(organizationReadPort.listAll());
     }
 }

@@ -1,8 +1,10 @@
 package com.valcub.modules.role.commands;
 
+import com.valcub.modules.role.domain.error.RoleError;
 import com.valcub.modules.role.domain.model.RoleMember;
 import com.valcub.modules.role.domain.rule.RoleDecider;
 import com.valcub.modules.role.repository.RoleRepository;
+import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.shared.port.MenuReadPort;
 import com.valcub.shared.port.OrganizationReadPort;
@@ -17,16 +19,19 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 
 /**
- * Vertical slice for creating a role ({@code POST /system/roles}).
+ * Vertical slice for creating a role ({@code POST /roles}).
  */
 @RestController
 public class CreateRole {
@@ -74,13 +79,15 @@ public class CreateRole {
         this.eventPublisher = eventPublisher;
     }
 
-    @PostMapping("/system/roles")
+    @PostMapping("/roles")
+    @PreAuthorize("hasAuthority('roles:create')")
     @Transactional
     public ApiResponse<String> handle(
             @Valid @RequestBody Request request,
             CurrentUser user,
             RequestContext ctx
     ) {
+        Instant now = clockProvider.now();
         String id = String.valueOf(idGenerator.nextId());
         List<RoleMember> members = request.members().stream()
                 .map(m -> new RoleMember(m.userId(), m.organizationIds()))
@@ -88,7 +95,7 @@ public class CreateRole {
         String trimmedCode = request.code().trim();
 
         boolean codeExists = roleRepository.existsByCode(trimmedCode, null);
-        boolean menusExist = menuReadPort.existsAllMenus(request.menuIds());
+        boolean menusExist = menuReadPort.existsAllMenus(RoleDecider.extractMenuIds(request.menuIds()));
         boolean usersExist = userReadPort.existsAllUsers(RoleDecider.extractUserIds(members));
         boolean orgsExist = organizationReadPort.existsAllOrganizations(RoleDecider.extractOrganizationIds(members));
 
@@ -102,16 +109,20 @@ public class CreateRole {
                         menusExist,
                         usersExist,
                         orgsExist,
-                        clockProvider.now()
+                        now
                 )
                 .fold(
                         outcome -> {
-                            String actorId = String.valueOf(user.userId());
+                            String actorId = ActorId.resolve(user);
                             String clientIp = ctx != null && ctx.clientIp() != null ? ctx.clientIp() : "0.0.0.0";
-                            roleRepository.saveNew(outcome.newState(), actorId, clientIp);
+                            try {
+                                roleRepository.saveNew(outcome.newState(), actorId, now, clientIp);
+                            } catch (DuplicateKeyException e) {
+                                return ApiResponse.fail(RoleError.CODE_EXISTS);
+                            }
                             accessRevisionPort.bumpRevision();
-                            RoleDecider.extractUserIds(outcome.newState().members())
-                                    .forEach(accessRevisionPort::revokeUserSessions);
+                            accessRevisionPort.revokeUserSessions(
+                                    RoleDecider.extractUserIds(outcome.newState().members()));
                             eventPublisher.publishAll(outcome.events());
                             return ApiResponse.ok(id);
                         },

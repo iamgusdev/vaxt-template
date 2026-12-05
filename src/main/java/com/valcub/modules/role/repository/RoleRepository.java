@@ -3,11 +3,13 @@ package com.valcub.modules.role.repository;
 import com.valcub.modules.role.domain.model.RoleDetail;
 import com.valcub.modules.role.domain.model.RoleGroup;
 import com.valcub.modules.role.domain.model.RoleMember;
+import com.valcub.shared.kernel.SqlLikeUtils;
 import com.valcub.vaxt.model.PageQuery;
 import com.valcub.vaxt.model.PageResult;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -28,17 +30,13 @@ public class RoleRepository {
     }
 
     public PageResult<RoleGroup> findPage(String q, PageQuery query) {
-        String keyword = q == null ? "" : q.strip();
+        String keyword = SqlLikeUtils.escape(q);
         long total = mapper.countByKeyword(keyword);
         if (total == 0) {
             return PageResult.empty(query);
         }
         List<RoleGroup> items = mapper.selectPage(keyword, query.offset(), query.size());
         return PageResult.of(items, total, query);
-    }
-
-    public Optional<RoleGroup> findById(String id) {
-        return Optional.ofNullable(mapper.selectById(id));
     }
 
     public Optional<RoleDetail> findDetailById(String id) {
@@ -64,44 +62,54 @@ public class RoleRepository {
         return mapper.countByCode(code, excludeId) > 0;
     }
 
-    @Transactional
-    public void saveNew(RoleDetail detail, String actorId, String clientIp) {
+    public void saveNew(RoleDetail detail, String actorId, Instant now, String clientIp) {
         RoleGroup group = detail.group();
-        mapper.insertGroup(group.id(), group.code(), group.name(), actorId, clientIp);
-        replaceAssociations(detail, actorId, clientIp);
+        mapper.insertGroup(group.id(), group.code(), group.name(), actorId, now, clientIp);
+        insertAssociations(detail, actorId, now, clientIp);
     }
 
-    @Transactional
-    public void saveUpdate(RoleDetail detail, String actorId, String clientIp) {
+    public boolean saveUpdate(RoleDetail detail, String actorId, Instant now, String clientIp) {
         RoleGroup group = detail.group();
-        mapper.updateGroup(group.id(), group.code(), group.name(), actorId, clientIp);
-        replaceAssociations(detail, actorId, clientIp);
+        int updated = mapper.updateGroup(group.id(), group.code(), group.name(), actorId, now, clientIp);
+        if (updated != 1) {
+            return false;
+        }
+        String groupId = group.id();
+        mapper.deleteGroupMenus(groupId);
+        mapper.deleteMemberScopesByGroup(groupId);
+        mapper.deleteGroupMembers(groupId);
+        insertAssociations(detail, actorId, now, clientIp);
+        return true;
     }
 
-    @Transactional
-    public void deleteById(String id) {
+    public boolean deleteById(String id) {
+        int deleted = mapper.deleteGroup(id);
+        if (deleted == 0) {
+            return false;
+        }
         mapper.deleteMemberScopesByGroup(id);
         mapper.deleteGroupMembers(id);
         mapper.deleteGroupMenus(id);
-        mapper.deleteGroup(id);
+        return true;
     }
 
-    private void replaceAssociations(RoleDetail detail, String actorId, String clientIp) {
+    private void insertAssociations(RoleDetail detail, String actorId, Instant now, String clientIp) {
         String groupId = detail.group().id();
-        mapper.deleteGroupMenus(groupId);
-        for (String menuId : detail.menuIds()) {
-            mapper.insertGroupMenu(groupId, menuId, actorId, clientIp);
+        if (!detail.menuIds().isEmpty()) {
+            mapper.insertGroupMenus(groupId, detail.menuIds(), actorId, now, clientIp);
         }
 
-        mapper.deleteMemberScopesByGroup(groupId);
-        mapper.deleteGroupMembers(groupId);
+        List<RoleMapper.MemberScopeInsertRow> scopeRows = new ArrayList<>();
         for (RoleMember member : detail.members()) {
             RoleMapper.MemberInsertRow row = new RoleMapper.MemberInsertRow(
-                    groupId, member.userId(), actorId, clientIp);
+                    groupId, member.userId(), actorId, now, clientIp);
             mapper.insertGroupMember(row);
             for (String orgId : member.organizationIds()) {
-                mapper.insertMemberScope(row.getId(), orgId, actorId, clientIp);
+                scopeRows.add(new RoleMapper.MemberScopeInsertRow(row.getId(), orgId));
             }
+        }
+        if (!scopeRows.isEmpty()) {
+            mapper.insertRoleMemberScopes(scopeRows, actorId, now, clientIp);
         }
     }
 }

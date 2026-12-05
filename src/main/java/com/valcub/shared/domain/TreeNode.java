@@ -1,9 +1,11 @@
 package com.valcub.shared.domain;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -29,22 +31,29 @@ public record TreeNode<T>(T item, List<TreeNode<T>> children) {
         List<T> roots = new ArrayList<>();
         for (T item : items) {
             String parentId = parentIdFn.apply(item);
-            if ("0".equals(parentId) || !byId.containsKey(parentId)) {
+            if (DirectoryTree.ROOT.equals(parentId) || !byId.containsKey(parentId)) {
                 roots.add(item);
             }
         }
-        return roots.stream().map(root -> toNode(root, idFn, byParent)).toList();
+        return roots.stream().map(root -> toNode(root, idFn, byParent, new HashSet<>())).toList();
     }
 
     private static <T> TreeNode<T> toNode(
             T item,
             Function<T, String> idFn,
-            Map<String, List<T>> byParent
+            Map<String, List<T>> byParent,
+            Set<String> path
     ) {
-        List<T> childItems = byParent.getOrDefault(idFn.apply(item), List.of());
+        String id = idFn.apply(item);
+        if (!path.add(id)) {
+            return new TreeNode<>(item, List.of());
+        }
+        List<T> childItems = byParent.getOrDefault(id, List.of());
         List<TreeNode<T>> children = childItems.stream()
-                .map(child -> toNode(child, idFn, byParent))
+                .filter(child -> !path.contains(idFn.apply(child)))
+                .map(child -> toNode(child, idFn, byParent, path))
                 .toList();
+        path.remove(id);
         return new TreeNode<>(item, children);
     }
 }

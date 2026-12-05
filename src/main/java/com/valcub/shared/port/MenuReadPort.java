@@ -29,5 +29,11 @@ public interface MenuReadPort {
 
     List<MenuSummary> listAllMenus();
 
+    List<String> listGrantedMenuIdsByUserId(String userId);
+
     List<String> listGrantedPermissionsByUserId(String userId);
+
+    List<String> listAllPermissionCodes();
+
+    List<String> listRoleCodesByUserId(String userId);
 }

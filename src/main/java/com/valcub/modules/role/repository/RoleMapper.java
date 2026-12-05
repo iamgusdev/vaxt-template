@@ -4,6 +4,8 @@ import com.valcub.modules.role.domain.model.RoleGroup;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -16,17 +18,43 @@ public interface RoleMapper {
     record MemberScopeRow(String userId, String orgId) {
     }
 
+    final class MemberScopeInsertRow {
+        private final long roleMemberId;
+        private final String orgId;
+
+        public MemberScopeInsertRow(long roleMemberId, String orgId) {
+            this.roleMemberId = roleMemberId;
+            this.orgId = orgId;
+        }
+
+        public long getRoleMemberId() {
+            return roleMemberId;
+        }
+
+        public String getOrgId() {
+            return orgId;
+        }
+    }
+
     final class MemberInsertRow {
         private Long id;
         private final String groupId;
         private final String userId;
         private final String actorId;
+        private final Instant createTime;
         private final String clientIp;
 
-        public MemberInsertRow(String groupId, String userId, String actorId, String clientIp) {
+        public MemberInsertRow(
+                String groupId,
+                String userId,
+                String actorId,
+                Instant createTime,
+                String clientIp
+        ) {
             this.groupId = groupId;
             this.userId = userId;
             this.actorId = actorId;
+            this.createTime = createTime;
             this.clientIp = clientIp;
         }
 
@@ -48,6 +76,10 @@ public interface RoleMapper {
 
         public String getActorId() {
             return actorId;
+        }
+
+        public Instant getCreateTime() {
+            return createTime;
         }
 
         public String getClientIp() {
@@ -72,6 +104,7 @@ public interface RoleMapper {
             @Param("code") String code,
             @Param("name") String name,
             @Param("actorId") String actorId,
+            @Param("createTime") Instant createTime,
             @Param("clientIp") String clientIp
     );
 
@@ -80,6 +113,7 @@ public interface RoleMapper {
             @Param("code") String code,
             @Param("name") String name,
             @Param("actorId") String actorId,
+            @Param("updateTime") Instant updateTime,
             @Param("clientIp") String clientIp
     );
 
@@ -87,10 +121,11 @@ public interface RoleMapper {
 
     int deleteGroupMenus(@Param("groupId") String groupId);
 
-    int insertGroupMenu(
+    int insertGroupMenus(
             @Param("groupId") String groupId,
-            @Param("menuId") String menuId,
+            @Param("menuIds") Collection<String> menuIds,
             @Param("actorId") String actorId,
+            @Param("createTime") Instant createTime,
             @Param("clientIp") String clientIp
     );
 
@@ -100,10 +135,10 @@ public interface RoleMapper {
 
     int insertGroupMember(MemberInsertRow row);
 
-    int insertMemberScope(
-            @Param("roleMemberId") long roleMemberId,
-            @Param("orgId") String orgId,
+    int insertRoleMemberScopes(
+            @Param("scopes") Collection<MemberScopeInsertRow> scopes,
             @Param("actorId") String actorId,
+            @Param("createTime") Instant createTime,
             @Param("clientIp") String clientIp
     );
 

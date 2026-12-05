@@ -97,4 +97,33 @@ class OrganizationDeciderTest {
                 OrganizationDecider.delete("org-be", tree, false, NOW);
         assertThat(ok.isOk()).isTrue();
     }
+
+    @Test
+    void updatePreservesDisabledFlagWhenEnabledIsNullAndRejectsBlankName() {
+        List<OrganizationNode> tree = List.of(
+                new OrganizationNode("org-root", "0", "Headquarters", 1, true, 1L),
+                new OrganizationNode("org-disabled", "org-root", "Disabled Dept", 2, false, 1L)
+        );
+
+        Result<CommandOutcome<OrganizationMutation, OrganizationEvent>, OrganizationError> updated =
+                OrganizationDecider.update(
+                        "org-disabled",
+                        tree,
+                        new OrganizationDraft("org-root", "Renamed Dept", null),
+                        2L,
+                        NOW
+                );
+        assertThat(updated.isOk()).isTrue();
+        boolean preservedEnabled = updated.fold(o -> o.newState().node().enabled(), e -> true);
+        assertThat(preservedEnabled).isFalse();
+
+        OrganizationError blankName = OrganizationDecider.create(
+                "org-blank",
+                tree,
+                new OrganizationDraft("org-root", "   ", true),
+                2L,
+                NOW
+        ).fold(v -> null, e -> e);
+        assertThat(blankName).isEqualTo(OrganizationError.INVALID_NAME);
+    }
 }

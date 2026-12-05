@@ -6,6 +6,8 @@ import com.valcub.shared.port.OrganizationReadPort;
 import com.valcub.shared.port.UserReadPort;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -29,6 +31,12 @@ public class MyBatisSystemDirectoryAdapter
     }
 
     @Override
+    public long lockRevision() {
+        Long rev = mapper.selectRevisionForUpdate();
+        return rev == null ? 0L : rev;
+    }
+
+    @Override
     public long bumpRevision() {
         mapper.bumpRevision();
         return currentRevision();
@@ -40,9 +48,35 @@ public class MyBatisSystemDirectoryAdapter
     }
 
     @Override
+    public long currentUserSessionVersion(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return 0L;
+        }
+        Long version = mapper.selectUserSessionVersion(userId);
+        return version == null ? 0L : version;
+    }
+
+    @Override
     public void revokeUserSessions(String userId) {
-        if (mapper.incrementUserSessionVersion(userId) == 0) {
-            mapper.insertUserSessionVersion(userId);
+        if (userId == null || userId.isBlank()) {
+            return;
+        }
+        mapper.upsertUserSessionVersion(userId);
+    }
+
+    @Override
+    public void revokeUserSessions(Collection<String> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return;
+        }
+        Set<String> normalized = new LinkedHashSet<>();
+        for (String userId : userIds) {
+            if (userId != null && !userId.isBlank()) {
+                normalized.add(userId.trim());
+            }
+        }
+        if (!normalized.isEmpty()) {
+            mapper.upsertUserSessionVersions(normalized);
         }
     }
 
@@ -72,7 +106,15 @@ public class MyBatisSystemDirectoryAdapter
 
     @Override
     public List<OrganizationSummary> listByIds(Set<String> ids) {
-        return mapper.selectOrganizations(ids);
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectOrganizationsByIds(ids);
+    }
+
+    @Override
+    public List<OrganizationSummary> listAll() {
+        return mapper.selectAllOrganizations();
     }
 
     @Override
@@ -100,8 +142,32 @@ public class MyBatisSystemDirectoryAdapter
     }
 
     @Override
+    public List<String> listGrantedMenuIdsByUserId(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return List.of();
+        }
+        return mapper.selectGrantedMenuIdsByUserId(userId);
+    }
+
+    @Override
     public List<String> listGrantedPermissionsByUserId(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return List.of();
+        }
         return mapper.selectGrantedPermissionsByUserId(userId);
+    }
+
+    @Override
+    public List<String> listAllPermissionCodes() {
+        return mapper.selectAllPermissionCodes();
+    }
+
+    @Override
+    public List<String> listRoleCodesByUserId(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return List.of();
+        }
+        return mapper.selectRoleCodesByUserId(userId);
     }
 
     @Override

@@ -46,10 +46,11 @@ The test suite includes:
 - `integrations/`: Third-party integrations & custom extensions (add subdirectories as needed)
   - `integrations/log/`: Logging and audit event listeners (`AuthLogListener`)
   - `integrations/persistence/`: MyBatis persistence configuration (`MyBatisConfig` scanning `modules` & `integrations.persistence`, `MyBatisSystemDirectoryAdapter`, `SystemDirectoryMapper` + `SystemDirectoryMapper.xml`)
-  - `integrations/security/`, `integrations/mq/`, `integrations/external/`: Optional extension slots for custom auth beans, MQ adapters, or external SDKs
+  - `integrations/security/`: Session version validation interceptor (`SessionVersionInterceptor`, `WebSecurityMvcConfig`); extend with custom auth beans as needed
+  - `integrations/mq/`, `integrations/external/`: Optional extension slots for MQ adapters or external SDKs
 - `modules/auth/`: Authentication slices (`Login`, `GetCurrentSession` `/auth/me`, and MyBatis-backed `DatabaseUserCredentialsProvider`; `/auth/captcha`, `/auth/refresh`, `/auth/logout` are provided by `vaxt`)
-- `modules/menu/`, `modules/organization/`, `modules/role/`, `modules/position/`: Track A core complex domain modules (`Decider` + `DomainEvent` + `VersionedAggregate` + co-located `*Mapper.xml`)
-- `modules/user/`: Track B simple CRUD supporting domain module (exempt from `Decider`, flat `domain/` + `repository/` + `commands/` + `queries/`)
+- `modules/menu/`, `modules/organization/`, `modules/role/`, `modules/position/`: Track A core complex domain modules (`Decider` + `DomainEvent` + global `sys_access_revision` optimistic concurrency + `@PreAuthorize` + co-located `*Mapper.xml`)
+- `modules/user/`: Track B simple CRUD supporting domain module (exempt from `Decider`, flat `domain/` + `repository/` + `commands/` + `queries/`, `@PreAuthorize`)
 - `resources/`: Configuration files only (**never create `db/migration/*.sql`**)
 
 ## Agent Skills (Recommended)

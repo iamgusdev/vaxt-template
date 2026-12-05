@@ -5,13 +5,14 @@ import com.valcub.modules.menu.repository.MenuRepository;
 import com.valcub.shared.domain.TreeNode;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.vaxt.model.ApiResponse;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
 /**
- * Vertical slice for retrieving the full menu tree ({@code GET /system/menus/tree}).
+ * Vertical slice for retrieving the full menu tree ({@code GET /menus/tree}).
  */
 @RestController
 public class GetMenuTree {
@@ -24,7 +25,8 @@ public class GetMenuTree {
         this.menuRepository = menuRepository;
     }
 
-    @GetMapping("/system/menus/tree")
+    @PreAuthorize("hasAuthority('menus:query')")
+    @GetMapping("/menus/tree")
     public ApiResponse<List<TreeNode<MenuNode>>> handle() {
         long revision = accessRevisionPort.currentRevision();
         List<MenuNode> menus = menuRepository.findAll(revision);

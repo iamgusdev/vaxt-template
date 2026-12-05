@@ -36,27 +36,27 @@ class PositionSliceTest {
     @Test
     void positionLifecycleTreeAndOptionsWorkEndToEnd() throws Exception {
         String token = tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("ADMIN"), Map.of())
+                new CurrentUser(1L, "admin", Set.of("positions:query", "positions:create", "positions:update", "positions:delete"), Map.of())
         );
 
-        mockMvc.perform(get("/system/positions/options/users/query")
+        mockMvc.perform(get("/positions/options/users/query")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].id").value("1"));
 
-        mockMvc.perform(get("/system/positions/options/menus/create")
+        mockMvc.perform(get("/positions/options/menus/create")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        mockMvc.perform(get("/system/positions/options/organizations/update")
+        mockMvc.perform(get("/positions/options/organizations/update")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].id").value("org-root"));
 
-        MvcResult createRes = mockMvc.perform(post("/system/positions")
+        MvcResult createRes = mockMvc.perform(post("/positions")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -81,7 +81,7 @@ class PositionSliceTest {
         String positionId = objectMapper.readTree(createRes.getResponse().getContentAsString())
                 .path("data").asText();
 
-        mockMvc.perform(get("/system/positions")
+        mockMvc.perform(get("/positions")
                         .header("Authorization", "Bearer " + token)
                         .param("q", "lead")
                         .param("organizationId", "org-root"))
@@ -90,7 +90,7 @@ class PositionSliceTest {
                 .andExpect(jsonPath("$.data.items[0].id").value(positionId))
                 .andExpect(jsonPath("$.data.items[0].organizationId").value("org-root"));
 
-        mockMvc.perform(get("/system/positions/tree")
+        mockMvc.perform(get("/positions/tree")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
@@ -99,7 +99,7 @@ class PositionSliceTest {
                 .andExpect(jsonPath("$.data[0].children[0].item.id").value(positionId))
                 .andExpect(jsonPath("$.data[0].children[0].item.position").value(true));
 
-        MvcResult detailRes = mockMvc.perform(get("/system/positions/{id}", positionId)
+        MvcResult detailRes = mockMvc.perform(get("/positions/{id}", positionId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
@@ -112,7 +112,7 @@ class PositionSliceTest {
         JsonNode detailJson = objectMapper.readTree(detailRes.getResponse().getContentAsString());
         long revision = detailJson.path("data").path("revision").asLong();
 
-        mockMvc.perform(post("/system/positions/{id}", positionId)
+        mockMvc.perform(post("/positions/{id}", positionId)
                         .header("Authorization", "Bearer " + token)
                         .param("revision", String.valueOf(revision))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -135,7 +135,7 @@ class PositionSliceTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data").value(positionId));
 
-        mockMvc.perform(post("/system/positions/{id}", positionId)
+        mockMvc.perform(post("/positions/{id}", positionId)
                         .header("Authorization", "Bearer " + token)
                         .param("revision", String.valueOf(revision))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -153,13 +153,13 @@ class PositionSliceTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("BIZ_POSITION_REVISION_CONFLICT"));
 
-        mockMvc.perform(post("/system/positions/{id}/delete", positionId)
+        mockMvc.perform(post("/positions/{id}/delete", positionId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data").value(true));
 
-        mockMvc.perform(get("/system/positions/{id}", positionId)
+        mockMvc.perform(get("/positions/{id}", positionId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(false))

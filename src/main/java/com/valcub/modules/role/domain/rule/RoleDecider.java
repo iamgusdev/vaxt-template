@@ -75,11 +75,22 @@ public final class RoleDecider {
         return Result.ok(CommandOutcome.of(current, new RoleEvent.RoleDeleted(current.id(), now)));
     }
 
+    public static Set<String> extractMenuIds(Set<String> menuIds) {
+        if (menuIds == null) {
+            return Set.of();
+        }
+        return menuIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .map(String::trim)
+                .collect(Collectors.toSet());
+    }
+
     public static Set<String> extractUserIds(List<RoleMember> members) {
         if (members == null) {
             return Set.of();
         }
         return members.stream()
+                .filter(member -> member != null)
                 .map(RoleMember::userId)
                 .filter(id -> id != null && !id.isBlank())
                 .map(String::trim)
@@ -91,6 +102,7 @@ public final class RoleDecider {
             return Set.of();
         }
         return members.stream()
+                .filter(member -> member != null)
                 .flatMap(member -> member.organizationIds().stream())
                 .filter(id -> id != null && !id.isBlank())
                 .map(String::trim)
@@ -118,15 +130,31 @@ public final class RoleDecider {
             return Result.err(RoleError.CODE_EXISTS);
         }
 
+        if (menuIds != null) {
+            for (String menuId : menuIds) {
+                if (menuId == null || menuId.isBlank()) {
+                    return Result.err(RoleError.MENU_NOT_FOUND);
+                }
+            }
+        }
+
         List<RoleMember> safeMembers = members == null ? List.of() : members;
         Set<String> seenUsers = new HashSet<>();
         for (RoleMember member : safeMembers) {
+            if (member == null) {
+                return Result.err(RoleError.DUPLICATE_MEMBER);
+            }
             String userId = member.userId() == null ? "" : member.userId().trim();
             if (userId.isEmpty() || !seenUsers.add(userId)) {
                 return Result.err(RoleError.DUPLICATE_MEMBER);
             }
             if (member.organizationIds().isEmpty()) {
                 return Result.err(RoleError.EMPTY_MEMBER_SCOPE);
+            }
+            for (String orgId : member.organizationIds()) {
+                if (orgId == null || orgId.isBlank()) {
+                    return Result.err(RoleError.ORGANIZATION_NOT_FOUND);
+                }
             }
         }
 

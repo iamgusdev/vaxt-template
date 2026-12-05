@@ -104,6 +104,9 @@ public final class MenuDecider {
     }
 
     public static boolean accepts(MenuKind parent, MenuKind child) {
+        if (child == null) {
+            return false;
+        }
         return switch (child) {
             case DIRECTORY, PAGE -> parent == null || parent == MenuKind.DIRECTORY;
             case BUTTON -> parent == MenuKind.PAGE;
@@ -117,6 +120,13 @@ public final class MenuDecider {
             MenuNode old,
             long version
     ) {
+        if (draft == null || draft.name() == null || draft.name().isBlank()) {
+            return Result.err(MenuError.INVALID_NAME);
+        }
+        if (draft.kind() == null) {
+            return Result.err(MenuError.INVALID_KIND);
+        }
+
         if (DirectoryTree.from(existing, MenuNode::id, MenuNode::parentId)
                 .place(id, draft.parentId(), MAX_DEPTH).isEmpty()) {
             return Result.err(MenuError.INVALID_HIERARCHY);
@@ -180,7 +190,7 @@ public final class MenuDecider {
                 && (draft.openInNewTab() != null ? draft.openInNewTab() : old != null && old.openInNewTab());
         String icon = old == null ? null : old.icon();
         if (draft.icon() != null) {
-            icon = draft.icon().isEmpty() ? null : draft.icon();
+            icon = draft.icon().isBlank() ? null : draft.icon().trim();
         }
 
         return Result.ok(new MenuNode(

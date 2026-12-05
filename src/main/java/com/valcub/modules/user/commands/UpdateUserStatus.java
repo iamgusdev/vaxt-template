@@ -3,6 +3,7 @@ package com.valcub.modules.user.commands;
 import com.valcub.modules.user.domain.SysUser;
 import com.valcub.modules.user.domain.UserError;
 import com.valcub.modules.user.repository.UserRepository;
+import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.shared.port.OrganizationReadPort;
 import com.valcub.vaxt.model.ApiResponse;
@@ -11,6 +12,7 @@ import com.valcub.vaxt.model.RequestContext;
 import com.valcub.vaxt.port.ClockProvider;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Vertical slice for toggling a system user's enabled status ({@code POST /system/users/{id}/status?revision=...}).
+ * Vertical slice for toggling a system user's enabled status ({@code POST /users/{id}/status?revision=...}).
  */
 @RestController
 public class UpdateUserStatus {
@@ -44,7 +46,8 @@ public class UpdateUserStatus {
         this.accessRevisionPort = accessRevisionPort;
     }
 
-    @PostMapping("/system/users/{id}/status")
+    @PostMapping("/users/{id}/status")
+    @PreAuthorize("hasAuthority('users:update')")
     @Transactional
     public ApiResponse<Boolean> handle(
             @PathVariable String id,
@@ -57,7 +60,7 @@ public class UpdateUserStatus {
         if (current == null) {
             return ApiResponse.fail(UserError.NOT_FOUND);
         }
-        String actorId = String.valueOf(actor.userId());
+        String actorId = ActorId.resolve(actor);
         if (!request.enabled() && current.id().equals(actorId)) {
             return ApiResponse.fail(UserError.SELF_PROTECTION);
         }

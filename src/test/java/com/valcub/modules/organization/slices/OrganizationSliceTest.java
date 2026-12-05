@@ -36,11 +36,11 @@ class OrganizationSliceTest {
     @Test
     void organizationCrudCascadeUpdateQueriesAndDeleteWorkEndToEnd() throws Exception {
         String token = tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("ADMIN"), Map.of())
+                new CurrentUser(1L, "admin", Set.of("organizations:query", "organizations:create", "organizations:update", "organizations:delete"), Map.of())
         );
 
         // 1. Create parent org under org-root (level 2) and another sibling org under org-root (level 2)
-        MvcResult deptARes = mockMvc.perform(post("/system/organizations")
+        MvcResult deptARes = mockMvc.perform(post("/organizations")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -57,7 +57,7 @@ class OrganizationSliceTest {
         String deptAId = objectMapper.readTree(deptARes.getResponse().getContentAsString())
                 .path("data").path("id").asText();
 
-        MvcResult deptBRes = mockMvc.perform(post("/system/organizations")
+        MvcResult deptBRes = mockMvc.perform(post("/organizations")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -75,7 +75,7 @@ class OrganizationSliceTest {
                 .path("data").path("id").asText();
 
         // 2. Create child team under Engineering (level 3)
-        MvcResult teamRes = mockMvc.perform(post("/system/organizations")
+        MvcResult teamRes = mockMvc.perform(post("/organizations")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -94,7 +94,7 @@ class OrganizationSliceTest {
         long currentRev = teamJson.path("data").path("revision").asLong();
 
         // 3. Move Engineering under Operations -> Engineering becomes level 3, Platform Team cascades to level 4
-        mockMvc.perform(post("/system/organizations/{id}", deptAId)
+        mockMvc.perform(post("/organizations/{id}", deptAId)
                         .param("revision", String.valueOf(currentRev))
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -110,7 +110,7 @@ class OrganizationSliceTest {
                 .andExpect(jsonPath("$.data.level").value(3));
 
         // Verify cascaded level on Platform Team via search
-        mockMvc.perform(get("/system/organizations")
+        mockMvc.perform(get("/organizations")
                         .param("q", "Platform Team")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -118,44 +118,94 @@ class OrganizationSliceTest {
                 .andExpect(jsonPath("$.data.items[0].level").value(4));
 
         // 4. Tree and options endpoints
-        mockMvc.perform(get("/system/organizations/tree")
+        mockMvc.perform(get("/organizations/tree")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].item.id").value("org-root"));
 
-        mockMvc.perform(get("/system/organizations/options/organizations/query")
+        mockMvc.perform(get("/organizations/options/organizations/query")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
         // 5. Deleting referenced org-root fails with BIZ_ORG_REFERENCED
-        mockMvc.perform(post("/system/organizations/{id}/delete", "org-root")
+        mockMvc.perform(post("/organizations/{id}/delete", "org-root")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("BIZ_ORG_REFERENCED"));
 
         // 6. Deleting parent with child fails, then deleting leaf-to-root succeeds
-        mockMvc.perform(post("/system/organizations/{id}/delete", deptAId)
+        mockMvc.perform(post("/organizations/{id}/delete", deptAId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("BIZ_ORG_HAS_CHILDREN"));
 
-        mockMvc.perform(post("/system/organizations/{id}/delete", teamId)
+        mockMvc.perform(post("/organizations/{id}/delete", teamId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        mockMvc.perform(post("/system/organizations/{id}/delete", deptAId)
+        mockMvc.perform(post("/organizations/{id}/delete", deptAId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        mockMvc.perform(post("/system/organizations/{id}/delete", deptBId)
+        mockMvc.perform(post("/organizations/{id}/delete", deptBId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
+    void updateOrganizationPreservesDisabledStateWhenEnabledOmitted() throws Exception {
+        String token = tokenProvider.createToken(
+                new CurrentUser(1L, "admin", Set.of("organizations:query", "organizations:create", "organizations:update", "organizations:delete"), Map.of())
+        );
+
+        MvcResult createRes = mockMvc.perform(post("/organizations")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "parentId": "org-root",
+                                  "name": "Archived Dept",
+                                  "enabled": false
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andReturn();
+        JsonNode created = objectMapper.readTree(createRes.getResponse().getContentAsString()).path("data");
+        String orgId = created.path("id").asText();
+        long rev = created.path("revision").asLong();
+
+        try {
+            mockMvc.perform(post("/organizations/{id}", orgId)
+                            .param("revision", String.valueOf(rev))
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "parentId": "org-root",
+                                      "name": "Archived Dept Renamed"
+                                    }
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true));
+
+            mockMvc.perform(get("/organizations")
+                            .param("q", "Archived Dept Renamed")
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.data.items[0].enabled").value(false));
+        } finally {
+            mockMvc.perform(post("/organizations/{id}/delete", orgId)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk());
+        }
     }
 }

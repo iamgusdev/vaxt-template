@@ -6,6 +6,7 @@ import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.PageQuery;
 import com.valcub.vaxt.model.PageResult;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -13,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * Vertical slice for listing system users ({@code GET /system/users}).
+ * Vertical slice for listing system users ({@code GET /users}).
  */
 @RestController
 public class ListUsers {
@@ -38,7 +39,8 @@ public class ListUsers {
         this.accessRevisionPort = accessRevisionPort;
     }
 
-    @GetMapping("/system/users")
+    @GetMapping("/users")
+    @PreAuthorize("hasAuthority('users:query')")
     public ApiResponse<PageResult<UserSummary>> handle(
             @RequestParam(required = false) String organizationId,
             @RequestParam(defaultValue = "") String q,

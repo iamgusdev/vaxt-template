@@ -12,7 +12,7 @@ public enum UserError implements DomainError {
     USERNAME_BLANK("BIZ_USER_USERNAME_BLANK", "Username must not be blank"),
     FULL_NAME_BLANK("BIZ_USER_FULL_NAME_BLANK", "Full name must not be blank"),
     ORGANIZATION_DISABLED_OR_MISSING("BIZ_USER_ORGANIZATION_INVALID", "Please select an enabled organization"),
-    PASSWORD_INVALID("BIZ_USER_PASSWORD_INVALID", "Password must not be blank or exceed 72 bytes"),
+    PASSWORD_INVALID("BIZ_USER_PASSWORD_INVALID", "Password must be at least 6 characters and not exceed 72 bytes"),
     PASSWORD_MISMATCH("BIZ_USER_PASSWORD_MISMATCH", "Passwords do not match"),
     SELF_PROTECTION("BIZ_USER_SELF_PROTECTION", "Cannot disable or delete your own account"),
     REVISION_CONFLICT("BIZ_USER_REVISION_CONFLICT", "Data has been modified by another user, please refresh");

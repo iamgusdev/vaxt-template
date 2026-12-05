@@ -7,6 +7,7 @@ import com.valcub.modules.position.domain.model.PositionMember;
 import com.valcub.modules.position.repository.PositionRepository;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.vaxt.model.ApiResponse;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
@@ -15,7 +16,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Vertical slice for fetching position details ({@code GET /system/positions/{id}}).
+ * Vertical slice for fetching position details ({@code GET /positions/{id}}).
  */
 @RestController
 public class GetPositionDetail {
@@ -37,7 +38,8 @@ public class GetPositionDetail {
         this.accessRevisionPort = accessRevisionPort;
     }
 
-    @GetMapping("/system/positions/{id}")
+    @GetMapping("/positions/{id}")
+    @PreAuthorize("hasAuthority('positions:query')")
     public ApiResponse<Response> handle(@PathVariable String id) {
         return positionRepository.findDetailById(id)
                 .map(detail -> ApiResponse.ok(toResponse(detail, accessRevisionPort.currentRevision())))

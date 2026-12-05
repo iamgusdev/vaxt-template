@@ -4,6 +4,8 @@ import com.valcub.modules.position.domain.model.PositionGroup;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -40,6 +42,7 @@ public interface PositionMapper {
             @Param("name") String name,
             @Param("organizationId") String organizationId,
             @Param("actorId") String actorId,
+            @Param("createTime") Instant createTime,
             @Param("clientIp") String clientIp
     );
 
@@ -49,6 +52,7 @@ public interface PositionMapper {
             @Param("name") String name,
             @Param("organizationId") String organizationId,
             @Param("actorId") String actorId,
+            @Param("updateTime") Instant updateTime,
             @Param("clientIp") String clientIp
     );
 
@@ -56,28 +60,33 @@ public interface PositionMapper {
 
     int deleteGroupMenus(@Param("groupId") String groupId);
 
-    int insertGroupMenu(
+    int insertGroupMenus(
             @Param("groupId") String groupId,
-            @Param("menuId") String menuId,
+            @Param("menuIds") Collection<String> menuIds,
             @Param("actorId") String actorId,
+            @Param("createTime") Instant createTime,
             @Param("clientIp") String clientIp
     );
 
     int deletePositionScopes(@Param("positionId") String positionId);
 
-    int insertPositionScope(
+    int insertPositionScopes(
             @Param("positionId") String positionId,
-            @Param("orgId") String orgId,
+            @Param("orgIds") Collection<String> orgIds,
             @Param("actorId") String actorId,
+            @Param("createTime") Instant createTime,
             @Param("clientIp") String clientIp
     );
 
     int deleteGroupMembers(@Param("groupId") String groupId);
 
-    int insertGroupMember(
+    int insertGroupMembers(
             @Param("groupId") String groupId,
-            @Param("userId") String userId,
+            @Param("userIds") Collection<String> userIds,
             @Param("actorId") String actorId,
+            @Param("createTime") Instant createTime,
             @Param("clientIp") String clientIp
     );
+
+    int deleteGroupMembersByUserId(@Param("userId") String userId);
 }

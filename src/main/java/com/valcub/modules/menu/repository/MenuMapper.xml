@@ -12,9 +12,9 @@
         SELECT id, parent_id, name, kind, path, permission, sort_order, visible, cacheable, open_in_new_tab, icon
         FROM sys_menu
         WHERE (#{q} = ''
-            OR LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%')
-            OR LOWER(COALESCE(path, '')) LIKE CONCAT('%', LOWER(#{q}), '%')
-            OR LOWER(COALESCE(permission, '')) LIKE CONCAT('%', LOWER(#{q}), '%'))
+            OR LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\'
+            OR LOWER(COALESCE(path, '')) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\'
+            OR LOWER(COALESCE(permission, '')) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\')
         ORDER BY parent_id, sort_order, id
         LIMIT #{size} OFFSET #{offset}
     </select>
@@ -23,9 +23,9 @@
         SELECT COUNT(1)
         FROM sys_menu
         WHERE (#{q} = ''
-            OR LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%')
-            OR LOWER(COALESCE(path, '')) LIKE CONCAT('%', LOWER(#{q}), '%')
-            OR LOWER(COALESCE(permission, '')) LIKE CONCAT('%', LOWER(#{q}), '%'))
+            OR LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\'
+            OR LOWER(COALESCE(path, '')) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\'
+            OR LOWER(COALESCE(permission, '')) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\')
     </select>
 
     <select id="selectChildIds" resultType="string">
@@ -62,26 +62,36 @@
         WHERE id = #{id}
     </update>
 
-    <update id="updateSortOrder">
+    <update id="updateSortOrders">
         UPDATE sys_menu
-        SET sort_order = #{sortOrder},
+        SET sort_order = CASE id
+            <foreach collection="ids" item="id" index="idx">
+                WHEN #{id} THEN #{idx}
+            </foreach>
+            END,
             update_by = #{updateBy},
             update_time = #{updateTime},
             update_ip = #{updateIp}
-        WHERE id = #{id} AND sort_order &lt;&gt; #{sortOrder}
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
     </update>
 
     <delete id="deleteById">
         DELETE FROM sys_menu WHERE id = #{id}
     </delete>
 
-    <select id="countPermission" resultType="long">
-        SELECT COUNT(1) FROM sys_permission WHERE code = #{code}
-    </select>
-
-    <insert id="insertPermission">
+    <insert id="upsertPermission">
         INSERT INTO sys_permission (code, name, create_by, create_time, create_ip)
         VALUES (#{code}, #{name}, #{createBy}, #{createTime}, #{createIp})
+        ON DUPLICATE KEY UPDATE name = #{name}
     </insert>
+
+    <delete id="deleteUnusedPermission">
+        DELETE FROM sys_permission
+        WHERE code = #{code}
+          AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE permission = #{code})
+    </delete>
 
 </mapper>

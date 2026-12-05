@@ -6,6 +6,10 @@
         SELECT revision FROM sys_access_revision WHERE id = 1
     </select>
 
+    <select id="selectRevisionForUpdate" resultType="java.lang.Long">
+        SELECT revision FROM sys_access_revision WHERE id = 1 FOR UPDATE
+    </select>
+
     <update id="bumpRevision">
         UPDATE sys_access_revision SET revision = revision + 1 WHERE id = 1
     </update>
@@ -14,12 +18,23 @@
         UPDATE sys_access_revision SET revision = revision + 1 WHERE id = 1 AND revision = #{expectedRevision}
     </update>
 
-    <update id="incrementUserSessionVersion">
-        UPDATE sys_user_session_version SET version = version + 1 WHERE user_id = #{userId}
-    </update>
+    <select id="selectUserSessionVersion" resultType="java.lang.Long">
+        SELECT version FROM sys_user_session_version WHERE user_id = #{userId}
+    </select>
 
-    <insert id="insertUserSessionVersion">
-        INSERT INTO sys_user_session_version (user_id, version) VALUES (#{userId}, 1)
+    <insert id="upsertUserSessionVersion">
+        INSERT INTO sys_user_session_version (user_id, version)
+        VALUES (#{userId}, 1)
+        ON DUPLICATE KEY UPDATE version = version + 1
+    </insert>
+
+    <insert id="upsertUserSessionVersions">
+        INSERT INTO sys_user_session_version (user_id, version)
+        VALUES
+        <foreach collection="userIds" item="userId" separator=",">
+            (#{userId}, 1)
+        </foreach>
+        ON DUPLICATE KEY UPDATE version = version + 1
     </insert>
 
     <select id="countEnabledOrganization" resultType="int">
@@ -48,15 +63,19 @@
         ORDER BY parent_id, sort_order, id
     </select>
 
-    <select id="selectOrganizations" resultType="com.valcub.shared.port.OrganizationReadPort$OrganizationSummary">
+    <select id="selectAllOrganizations" resultType="com.valcub.shared.port.OrganizationReadPort$OrganizationSummary">
         SELECT id, parent_id AS parentId, org_name AS name, org_level AS level, enabled
         FROM sys_org
-        <if test="ids != null and !ids.isEmpty()">
-            WHERE id IN
-            <foreach collection="ids" item="id" open="(" separator="," close=")">
-                #{id}
-            </foreach>
-        </if>
+        ORDER BY org_name, id
+    </select>
+
+    <select id="selectOrganizationsByIds" resultType="com.valcub.shared.port.OrganizationReadPort$OrganizationSummary">
+        SELECT id, parent_id AS parentId, org_name AS name, org_level AS level, enabled
+        FROM sys_org
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
         ORDER BY org_name, id
     </select>
 
@@ -93,13 +112,38 @@
         SELECT COUNT(1) FROM sys_group_menu WHERE menu_id = #{menuId}
     </select>
 
+    <select id="selectGrantedMenuIdsByUserId" resultType="string">
+        SELECT DISTINCT gmenu.menu_id
+        FROM sys_group_member gm
+        JOIN sys_access_group ag ON ag.id = gm.group_id
+        JOIN sys_group_menu gmenu ON gmenu.group_id = gm.group_id
+        WHERE gm.user_id = #{userId}
+    </select>
+
     <select id="selectGrantedPermissionsByUserId" resultType="string">
         SELECT DISTINCT m.permission
         FROM sys_group_member gm
+        JOIN sys_access_group ag ON ag.id = gm.group_id
         JOIN sys_group_menu gmenu ON gmenu.group_id = gm.group_id
         JOIN sys_menu m ON m.id = gmenu.menu_id
         WHERE gm.user_id = #{userId}
           AND m.permission IS NOT NULL
+          AND m.permission &lt;&gt; ''
+    </select>
+
+    <select id="selectAllPermissionCodes" resultType="string">
+        SELECT code FROM sys_permission
+        UNION
+        SELECT permission FROM sys_menu WHERE permission IS NOT NULL AND permission &lt;&gt; ''
+        ORDER BY 1
+    </select>
+
+    <select id="selectRoleCodesByUserId" resultType="string">
+        SELECT DISTINCT ag.code
+        FROM sys_group_member gm
+        JOIN sys_access_group ag ON ag.id = gm.group_id
+        WHERE gm.user_id = #{userId}
+          AND ag.kind = 'ROLE'
     </select>
 
 </mapper>

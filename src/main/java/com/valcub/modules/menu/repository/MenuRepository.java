@@ -1,6 +1,7 @@
 package com.valcub.modules.menu.repository;
 
 import com.valcub.modules.menu.domain.model.MenuNode;
+import com.valcub.shared.kernel.SqlLikeUtils;
 import com.valcub.vaxt.model.PageQuery;
 import com.valcub.vaxt.model.PageResult;
 import org.springframework.stereotype.Repository;
@@ -27,7 +28,7 @@ public class MenuRepository {
     }
 
     public PageResult<MenuNode> search(String q, PageQuery page, long revision) {
-        String query = q == null ? "" : q.strip();
+        String query = SqlLikeUtils.escape(q);
         long total = mapper.countSearch(query);
         List<MenuNode> items = mapper.searchPage(query, page.offset(), page.size()).stream()
                 .map(row -> toDomain(row, revision))
@@ -59,7 +60,7 @@ public class MenuRepository {
         );
     }
 
-    public void update(MenuNode menu, String actorId, Instant now, String ip) {
+    public void update(MenuNode menu, String previousPermission, String actorId, Instant now, String ip) {
         registerPermissionIfNeeded(menu, actorId, now, ip);
         mapper.updateMenu(
                 menu.id(),
@@ -77,21 +78,28 @@ public class MenuRepository {
                 now,
                 ip
         );
-    }
-
-    public void updateSortOrders(List<String> orderedIds, String actorId, Instant now, String ip) {
-        for (int i = 0; i < orderedIds.size(); i++) {
-            mapper.updateSortOrder(orderedIds.get(i), i, actorId, now, ip);
+        if (previousPermission != null && !previousPermission.equals(menu.permission())) {
+            mapper.deleteUnusedPermission(previousPermission);
         }
     }
 
-    public void deleteById(String id) {
+    public void updateSortOrders(List<String> orderedIds, String actorId, Instant now, String ip) {
+        if (orderedIds == null || orderedIds.isEmpty()) {
+            return;
+        }
+        mapper.updateSortOrders(orderedIds, actorId, now, ip);
+    }
+
+    public void deleteById(String id, String previousPermission) {
         mapper.deleteById(id);
+        if (previousPermission != null) {
+            mapper.deleteUnusedPermission(previousPermission);
+        }
     }
 
     private void registerPermissionIfNeeded(MenuNode menu, String actorId, Instant now, String ip) {
-        if (menu.permission() != null && mapper.countPermission(menu.permission()) == 0) {
-            mapper.insertPermission(menu.permission(), menu.name(), actorId, now, ip);
+        if (menu.permission() != null) {
+            mapper.upsertPermission(menu.permission(), menu.name(), actorId, now, ip);
         }
     }
 

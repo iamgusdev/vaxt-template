@@ -19,5 +19,7 @@ public interface OrganizationReadPort {
 
     List<OrganizationSummary> listByIds(Set<String> ids);
 
+    List<OrganizationSummary> listAll();
+
     String findNameById(String organizationId);
 }

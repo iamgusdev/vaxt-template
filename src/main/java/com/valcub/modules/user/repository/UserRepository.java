@@ -1,6 +1,7 @@
 package com.valcub.modules.user.repository;
 
 import com.valcub.modules.user.domain.SysUser;
+import com.valcub.shared.kernel.SqlLikeUtils;
 import com.valcub.vaxt.model.PageQuery;
 import com.valcub.vaxt.model.PageResult;
 import org.springframework.stereotype.Repository;
@@ -61,7 +62,8 @@ public class UserRepository {
 
     public PageResult<SysUser> findPage(String organizationId, String q, PageQuery query) {
         String normalizedOrgId = (organizationId == null || organizationId.isBlank()) ? null : organizationId.trim();
-        String normalizedQ = (q == null || q.isBlank()) ? null : q.strip();
+        String escapedQ = SqlLikeUtils.escape(q);
+        String normalizedQ = escapedQ.isEmpty() ? null : escapedQ;
         long total = userMapper.countUsers(normalizedOrgId, normalizedQ);
         if (total == 0) {
             return PageResult.empty(query);

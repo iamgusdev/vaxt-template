@@ -3,6 +3,7 @@ package com.valcub.modules.organization.commands;
 import com.valcub.modules.organization.domain.rule.OrganizationDecider;
 import com.valcub.modules.organization.domain.rule.OrganizationDecider.OrganizationDraft;
 import com.valcub.modules.organization.repository.OrganizationRepository;
+import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.CurrentUser;
@@ -12,6 +13,8 @@ import com.valcub.vaxt.port.EventPublisher;
 import com.valcub.vaxt.port.IdGenerator;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,14 +23,14 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Instant;
 
 /**
- * Vertical slice for creating an organization ({@code POST /system/organizations}).
+ * Vertical slice for creating an organization ({@code POST /organizations}).
  */
 @RestController
 public class CreateOrganization {
 
     public record Request(
-            @NotBlank String parentId,
-            @NotBlank String name,
+            @NotBlank @Size(max = 64) String parentId,
+            @NotBlank @Size(max = 100) String name,
             Boolean enabled
     ) {
     }
@@ -56,7 +59,8 @@ public class CreateOrganization {
     }
 
     @Transactional
-    @PostMapping("/system/organizations")
+    @PreAuthorize("hasAuthority('organizations:create')")
+    @PostMapping("/organizations")
     public ApiResponse<Response> handle(
             @Valid @RequestBody Request request,
             CurrentUser user,
@@ -64,10 +68,9 @@ public class CreateOrganization {
     ) {
         String id = String.valueOf(idGenerator.nextId());
         Instant now = clockProvider.now();
-        long currentRevision = accessRevisionPort.currentRevision();
-        boolean enabled = request.enabled() == null || request.enabled();
+        long currentRevision = accessRevisionPort.lockRevision();
 
-        OrganizationDraft draft = new OrganizationDraft(request.parentId(), request.name(), enabled);
+        OrganizationDraft draft = new OrganizationDraft(request.parentId(), request.name(), request.enabled());
 
         return OrganizationDecider.create(
                         id,
@@ -81,7 +84,7 @@ public class CreateOrganization {
                             organizationRepository.insert(
                                     outcome.newState().node(),
                                     outcome.newState().cascadedLevelUpdates(),
-                                    String.valueOf(user.userId()),
+                                    ActorId.resolve(user),
                                     now,
                                     ctx.clientIp()
                             );

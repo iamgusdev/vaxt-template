@@ -3,6 +3,7 @@ package com.valcub.modules.user.commands;
 import com.valcub.modules.user.domain.SysUser;
 import com.valcub.modules.user.domain.UserError;
 import com.valcub.modules.user.repository.UserRepository;
+import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.shared.port.OrganizationReadPort;
 import com.valcub.vaxt.model.ApiResponse;
@@ -11,8 +12,11 @@ import com.valcub.vaxt.model.RequestContext;
 import com.valcub.vaxt.port.ClockProvider;
 import com.valcub.vaxt.port.IdGenerator;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,7 +24,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Vertical slice for creating a system user ({@code POST /system/users}).
+ * Vertical slice for creating a system user ({@code POST /users}).
  */
 @RestController
 public class CreateUser {
@@ -31,7 +35,7 @@ public class CreateUser {
             @NotBlank @Size(max = 64) String organizationId,
             boolean enabled,
             @Size(max = 20) String mobile,
-            @Size(max = 100) String email,
+            @Email @Size(max = 100) String email,
             @NotBlank @Size(max = 72) String password
     ) {
     }
@@ -59,7 +63,8 @@ public class CreateUser {
         this.accessRevisionPort = accessRevisionPort;
     }
 
-    @PostMapping("/system/users")
+    @PostMapping("/users")
+    @PreAuthorize("hasAuthority('users:create')")
     @Transactional
     public ApiResponse<String> handle(
             @Valid @RequestBody Request request,
@@ -72,13 +77,15 @@ public class CreateUser {
         if (request.username() == null || request.username().isBlank()) {
             return ApiResponse.fail(UserError.USERNAME_BLANK);
         }
-        if (userRepository.existsByUsername(request.username())) {
+        String username = request.username().trim();
+        if (userRepository.existsByUsername(username)) {
             return ApiResponse.fail(UserError.USERNAME_DUPLICATE);
         }
         if (request.fullName() == null || request.fullName().isBlank()) {
             return ApiResponse.fail(UserError.FULL_NAME_BLANK);
         }
-        if (!organizationReadPort.existsEnabled(request.organizationId())) {
+        String organizationId = request.organizationId() == null ? null : request.organizationId().trim();
+        if (organizationId == null || !organizationReadPort.existsEnabled(organizationId)) {
             return ApiResponse.fail(UserError.ORGANIZATION_DISABLED_OR_MISSING);
         }
 
@@ -86,23 +93,35 @@ public class CreateUser {
         String encodedPassword = passwordEncoder.encode(request.password());
         SysUser created = new SysUser(
                 id,
-                request.username().trim(),
+                username,
                 encodedPassword,
                 request.fullName().trim(),
-                request.organizationId(),
+                organizationId,
                 request.enabled(),
                 0,
-                request.mobile(),
-                request.email(),
-                String.valueOf(actor.userId()),
+                normalizeOptional(request.mobile()),
+                normalizeOptional(request.email()),
+                ActorId.resolve(actor),
                 clockProvider.now(),
                 ctx.clientIp(),
                 null,
                 null,
                 null
         );
-        userRepository.insert(created);
+        try {
+            userRepository.insert(created);
+        } catch (DuplicateKeyException ex) {
+            return ApiResponse.fail(UserError.USERNAME_DUPLICATE);
+        }
         accessRevisionPort.bumpRevision();
         return ApiResponse.ok(id);
+    }
+
+    private static String normalizeOptional(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

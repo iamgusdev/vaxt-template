@@ -6,12 +6,13 @@ import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.PageQuery;
 import com.valcub.vaxt.model.PageResult;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Vertical slice for paginated organization search ({@code GET /system/organizations}).
+ * Vertical slice for paginated organization search ({@code GET /organizations}).
  */
 @RestController
 public class ListOrganizations {
@@ -27,7 +28,8 @@ public class ListOrganizations {
         this.organizationRepository = organizationRepository;
     }
 
-    @GetMapping("/system/organizations")
+    @PreAuthorize("hasAuthority('organizations:query')")
+    @GetMapping("/organizations")
     public ApiResponse<PageResult<OrganizationNode>> handle(
             @RequestParam(defaultValue = "") String q,
             @RequestParam(defaultValue = "1") int page,

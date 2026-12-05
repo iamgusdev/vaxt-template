@@ -5,6 +5,7 @@ import com.valcub.modules.role.domain.model.RoleDetail;
 import com.valcub.modules.role.domain.model.RoleMember;
 import com.valcub.modules.role.domain.rule.RoleDecider;
 import com.valcub.modules.role.repository.RoleRepository;
+import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.shared.port.MenuReadPort;
 import com.valcub.shared.port.OrganizationReadPort;
@@ -18,6 +19,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,13 +28,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 /**
- * Vertical slice for updating a role ({@code POST /system/roles/{id}?revision=...}).
+ * Vertical slice for updating a role ({@code POST /roles/{id}?revision=...}).
  */
 @RestController
 public class UpdateRole {
@@ -76,7 +80,8 @@ public class UpdateRole {
         this.eventPublisher = eventPublisher;
     }
 
-    @PostMapping("/system/roles/{id}")
+    @PostMapping("/roles/{id}")
+    @PreAuthorize("hasAuthority('roles:update')")
     @Transactional
     public ApiResponse<String> handle(
             @PathVariable String id,
@@ -90,6 +95,7 @@ public class UpdateRole {
             return ApiResponse.fail(RoleError.NOT_FOUND);
         }
 
+        Instant now = clockProvider.now();
         RoleDetail current = existingOpt.get();
         List<RoleMember> members = request.members().stream()
                 .map(m -> new RoleMember(m.userId(), m.organizationIds()))
@@ -97,7 +103,7 @@ public class UpdateRole {
         String trimmedCode = request.code().trim();
 
         boolean codeExists = roleRepository.existsByCode(trimmedCode, id);
-        boolean menusExist = menuReadPort.existsAllMenus(request.menuIds());
+        boolean menusExist = menuReadPort.existsAllMenus(RoleDecider.extractMenuIds(request.menuIds()));
         boolean usersExist = userReadPort.existsAllUsers(RoleDecider.extractUserIds(members));
         boolean orgsExist = organizationReadPort.existsAllOrganizations(RoleDecider.extractOrganizationIds(members));
 
@@ -111,20 +117,26 @@ public class UpdateRole {
                         menusExist,
                         usersExist,
                         orgsExist,
-                        clockProvider.now()
+                        now
                 )
                 .fold(
                         outcome -> {
                             if (!accessRevisionPort.verifyAndBumpRevision(revision)) {
                                 return ApiResponse.fail(RoleError.REVISION_CONFLICT);
                             }
-                            String actorId = String.valueOf(user.userId());
+                            String actorId = ActorId.resolve(user);
                             String clientIp = ctx != null && ctx.clientIp() != null ? ctx.clientIp() : "0.0.0.0";
-                            roleRepository.saveUpdate(outcome.newState(), actorId, clientIp);
+                            try {
+                                if (!roleRepository.saveUpdate(outcome.newState(), actorId, now, clientIp)) {
+                                    return ApiResponse.fail(RoleError.NOT_FOUND);
+                                }
+                            } catch (DuplicateKeyException e) {
+                                return ApiResponse.fail(RoleError.CODE_EXISTS);
+                            }
 
                             Set<String> affectedUsers = new HashSet<>(RoleDecider.extractUserIds(current.members()));
                             affectedUsers.addAll(RoleDecider.extractUserIds(outcome.newState().members()));
-                            affectedUsers.forEach(accessRevisionPort::revokeUserSessions);
+                            accessRevisionPort.revokeUserSessions(affectedUsers);
 
                             eventPublisher.publishAll(outcome.events());
                             return ApiResponse.ok(id);

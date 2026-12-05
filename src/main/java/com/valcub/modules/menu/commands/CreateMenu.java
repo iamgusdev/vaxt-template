@@ -1,9 +1,11 @@
 package com.valcub.modules.menu.commands;
 
+import com.valcub.modules.menu.domain.error.MenuError;
 import com.valcub.modules.menu.domain.model.MenuKind;
 import com.valcub.modules.menu.domain.rule.MenuDecider;
 import com.valcub.modules.menu.domain.rule.MenuDecider.MenuDraft;
 import com.valcub.modules.menu.repository.MenuRepository;
+import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.CurrentUser;
@@ -14,6 +16,9 @@ import com.valcub.vaxt.port.IdGenerator;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,21 +27,21 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Instant;
 
 /**
- * Vertical slice for creating a menu node ({@code POST /system/menus}).
+ * Vertical slice for creating a menu node ({@code POST /menus}).
  */
 @RestController
 public class CreateMenu {
 
     public record Request(
-            @NotBlank String parentId,
-            @NotBlank String name,
+            @NotBlank @Size(max = 64) String parentId,
+            @NotBlank @Size(max = 100) String name,
             @NotNull MenuKind kind,
-            String path,
-            String permission,
+            @Size(max = 255) String path,
+            @Size(max = 128) String permission,
             Boolean visible,
             Boolean cacheable,
             Boolean openInNewTab,
-            String icon
+            @Size(max = 64) String icon
     ) {
     }
 
@@ -64,7 +69,8 @@ public class CreateMenu {
     }
 
     @Transactional
-    @PostMapping("/system/menus")
+    @PreAuthorize("hasAuthority('menus:create')")
+    @PostMapping("/menus")
     public ApiResponse<Response> handle(
             @Valid @RequestBody Request request,
             CurrentUser user,
@@ -72,7 +78,7 @@ public class CreateMenu {
     ) {
         String id = String.valueOf(idGenerator.nextId());
         Instant now = clockProvider.now();
-        long currentRevision = accessRevisionPort.currentRevision();
+        long currentRevision = accessRevisionPort.lockRevision();
 
         MenuDraft draft = new MenuDraft(
                 request.parentId(),
@@ -89,12 +95,20 @@ public class CreateMenu {
         return MenuDecider.create(id, menuRepository.findAll(currentRevision), draft, currentRevision + 1L, now)
                 .fold(
                         outcome -> {
-                            menuRepository.insert(
-                                    outcome.newState(),
-                                    String.valueOf(user.userId()),
-                                    now,
-                                    ctx.clientIp()
-                            );
+                            try {
+                                menuRepository.insert(
+                                        outcome.newState(),
+                                        ActorId.resolve(user),
+                                        now,
+                                        ctx.clientIp()
+                                );
+                            } catch (DuplicateKeyException ex) {
+                                return ApiResponse.fail(
+                                        outcome.newState().kind() == MenuKind.BUTTON
+                                                ? MenuError.DUPLICATE_PERMISSION
+                                                : MenuError.DUPLICATE_PATH
+                                );
+                            }
                             long nextRevision = accessRevisionPort.bumpRevision();
                             eventPublisher.publishAll(outcome.events());
                             return ApiResponse.ok(new Response(outcome.newState().id(), nextRevision));

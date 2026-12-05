@@ -18,7 +18,9 @@ import java.util.Optional;
  */
 public final class OrganizationDecider {
 
-    public record OrganizationDraft(String parentId, String name, boolean enabled) {
+    private static final int MAX_DEPTH = 32;
+
+    public record OrganizationDraft(String parentId, String name, Boolean enabled) {
     }
 
     public record LevelUpdate(String id, int level) {
@@ -40,26 +42,30 @@ public final class OrganizationDecider {
             long nextVersion,
             Instant now
     ) {
+        if (draft == null || draft.name() == null || draft.name().isBlank()) {
+            return Result.err(OrganizationError.INVALID_NAME);
+        }
+
         Optional<Map<String, Integer>> levelsOpt = DirectoryTree
                 .from(existing, OrganizationNode::id, OrganizationNode::parentId)
-                .place(newId, draft.parentId(), Integer.MAX_VALUE);
+                .place(newId, draft.parentId(), MAX_DEPTH);
         if (levelsOpt.isEmpty()) {
             return Result.err(OrganizationError.INVALID_HIERARCHY);
         }
 
         Map<String, Integer> levels = levelsOpt.get();
         int level = levels.get(newId);
+        boolean enabled = draft.enabled() == null || draft.enabled();
         OrganizationNode node = new OrganizationNode(
                 newId,
                 draft.parentId(),
                 draft.name().trim(),
                 level,
-                draft.enabled(),
+                enabled,
                 nextVersion
         );
-        List<LevelUpdate> cascades = computeCascades(existing, newId, levels);
         return Result.ok(CommandOutcome.of(
-                new OrganizationMutation(node, cascades),
+                new OrganizationMutation(node, List.of()),
                 new OrganizationEvent.OrganizationCreated(newId, draft.parentId(), level, now)
         ));
     }
@@ -71,26 +77,30 @@ public final class OrganizationDecider {
             long nextVersion,
             Instant now
     ) {
-        boolean exists = existing.stream().anyMatch(org -> org.id().equals(id));
-        if (!exists) {
+        Optional<OrganizationNode> oldOpt = existing.stream().filter(org -> org.id().equals(id)).findFirst();
+        if (oldOpt.isEmpty()) {
             return Result.err(OrganizationError.NOT_FOUND);
+        }
+        if (draft == null || draft.name() == null || draft.name().isBlank()) {
+            return Result.err(OrganizationError.INVALID_NAME);
         }
 
         Optional<Map<String, Integer>> levelsOpt = DirectoryTree
                 .from(existing, OrganizationNode::id, OrganizationNode::parentId)
-                .place(id, draft.parentId(), Integer.MAX_VALUE);
+                .place(id, draft.parentId(), MAX_DEPTH);
         if (levelsOpt.isEmpty()) {
             return Result.err(OrganizationError.INVALID_HIERARCHY);
         }
 
         Map<String, Integer> levels = levelsOpt.get();
         int level = levels.get(id);
+        boolean enabled = draft.enabled() != null ? draft.enabled() : oldOpt.get().enabled();
         OrganizationNode node = new OrganizationNode(
                 id,
                 draft.parentId(),
                 draft.name().trim(),
                 level,
-                draft.enabled(),
+                enabled,
                 nextVersion
         );
         List<LevelUpdate> cascades = computeCascades(existing, id, levels);

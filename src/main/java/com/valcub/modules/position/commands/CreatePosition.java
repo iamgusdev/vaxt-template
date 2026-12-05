@@ -1,8 +1,10 @@
 package com.valcub.modules.position.commands;
 
+import com.valcub.modules.position.domain.error.PositionError;
 import com.valcub.modules.position.domain.model.PositionMember;
 import com.valcub.modules.position.domain.rule.PositionDecider;
 import com.valcub.modules.position.repository.PositionRepository;
+import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.shared.port.MenuReadPort;
 import com.valcub.shared.port.OrganizationReadPort;
@@ -17,16 +19,19 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 
 /**
- * Vertical slice for creating a position ({@code POST /system/positions}).
+ * Vertical slice for creating a position ({@code POST /positions}).
  */
 @RestController
 public class CreatePosition {
@@ -76,23 +81,27 @@ public class CreatePosition {
         this.eventPublisher = eventPublisher;
     }
 
-    @PostMapping("/system/positions")
+    @PostMapping("/positions")
+    @PreAuthorize("hasAuthority('positions:create')")
     @Transactional
     public ApiResponse<String> handle(
             @Valid @RequestBody Request request,
             CurrentUser user,
             RequestContext ctx
     ) {
+        Instant now = clockProvider.now();
         String id = String.valueOf(idGenerator.nextId());
         List<PositionMember> members = request.members().stream()
                 .map(m -> new PositionMember(m.userId(), m.organizationIds()))
                 .toList();
         String trimmedCode = request.code().trim();
+        String trimmedOrgId = request.organizationId() == null ? "" : request.organizationId().trim();
 
         boolean codeExists = positionRepository.existsByCode(trimmedCode, null);
-        boolean menusExist = menuReadPort.existsAllMenus(request.menuIds());
+        boolean menusExist = menuReadPort.existsAllMenus(PositionDecider.extractMenuIds(request.menuIds()));
         boolean usersExist = userReadPort.existsAllUsers(PositionDecider.extractUserIds(members));
-        boolean orgsExist = organizationReadPort.existsAllOrganizations(
+        boolean owningOrgEnabled = !trimmedOrgId.isEmpty() && organizationReadPort.existsEnabled(trimmedOrgId);
+        boolean orgsExist = owningOrgEnabled && organizationReadPort.existsAllOrganizations(
                 PositionDecider.referencedOrganizations(request.organizationId(), request.organizationIds()));
 
         return PositionDecider.create(
@@ -107,16 +116,20 @@ public class CreatePosition {
                         menusExist,
                         usersExist,
                         orgsExist,
-                        clockProvider.now()
+                        now
                 )
                 .fold(
                         outcome -> {
-                            String actorId = String.valueOf(user.userId());
+                            String actorId = ActorId.resolve(user);
                             String clientIp = ctx != null && ctx.clientIp() != null ? ctx.clientIp() : "0.0.0.0";
-                            positionRepository.saveNew(outcome.newState(), actorId, clientIp);
+                            try {
+                                positionRepository.saveNew(outcome.newState(), actorId, now, clientIp);
+                            } catch (DuplicateKeyException e) {
+                                return ApiResponse.fail(PositionError.CODE_EXISTS);
+                            }
                             accessRevisionPort.bumpRevision();
-                            PositionDecider.extractUserIds(outcome.newState().members())
-                                    .forEach(accessRevisionPort::revokeUserSessions);
+                            accessRevisionPort.revokeUserSessions(
+                                    PositionDecider.extractUserIds(outcome.newState().members()));
                             eventPublisher.publishAll(outcome.events());
                             return ApiResponse.ok(id);
                         },

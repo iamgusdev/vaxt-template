@@ -5,14 +5,14 @@
     <select id="countByKeyword" resultType="long">
         SELECT COUNT(1) FROM sys_access_group WHERE kind = 'ROLE'
         <if test="q != null and q != ''">
-            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%'))
+            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\' OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\')
         </if>
     </select>
 
     <select id="selectPage" resultType="com.valcub.modules.role.domain.model.RoleGroup">
         SELECT id, code, name FROM sys_access_group WHERE kind = 'ROLE'
         <if test="q != null and q != ''">
-            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%'))
+            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\' OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\')
         </if>
         ORDER BY name, id LIMIT #{size} OFFSET #{offset}
     </select>
@@ -42,13 +42,13 @@
 
     <insert id="insertGroup">
         INSERT INTO sys_access_group (id, kind, code, name, org_id, create_by, create_time, create_ip)
-        VALUES (#{id}, 'ROLE', #{code}, #{name}, NULL, #{actorId}, CURRENT_TIMESTAMP(3), #{clientIp})
+        VALUES (#{id}, 'ROLE', #{code}, #{name}, NULL, #{actorId}, #{createTime}, #{clientIp})
     </insert>
 
     <update id="updateGroup">
         UPDATE sys_access_group
         SET code = #{code}, name = #{name}, update_by = #{actorId},
-            update_time = CURRENT_TIMESTAMP(3), update_ip = #{clientIp}
+            update_time = #{updateTime}, update_ip = #{clientIp}
         WHERE id = #{id} AND kind = 'ROLE'
     </update>
 
@@ -60,9 +60,12 @@
         DELETE FROM sys_group_menu WHERE group_id = #{groupId}
     </delete>
 
-    <insert id="insertGroupMenu">
+    <insert id="insertGroupMenus">
         INSERT INTO sys_group_menu (group_id, menu_id, create_by, create_time, create_ip)
-        VALUES (#{groupId}, #{menuId}, #{actorId}, CURRENT_TIMESTAMP(3), #{clientIp})
+        VALUES
+        <foreach collection="menuIds" item="menuId" separator=",">
+            (#{groupId}, #{menuId}, #{actorId}, #{createTime}, #{clientIp})
+        </foreach>
     </insert>
 
     <delete id="deleteMemberScopesByGroup">
@@ -76,21 +79,30 @@
 
     <insert id="insertGroupMember" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO sys_group_member (group_id, user_id, create_by, create_time, create_ip)
-        VALUES (#{groupId}, #{userId}, #{actorId}, CURRENT_TIMESTAMP(3), #{clientIp})
+        VALUES (#{groupId}, #{userId}, #{actorId}, #{createTime}, #{clientIp})
     </insert>
 
-    <insert id="insertMemberScope">
+    <insert id="insertRoleMemberScopes">
         INSERT INTO sys_data_scope (role_member_id, org_id, create_by, create_time, create_ip)
-        VALUES (#{roleMemberId}, #{orgId}, #{actorId}, CURRENT_TIMESTAMP(3), #{clientIp})
+        VALUES
+        <foreach collection="scopes" item="scope" separator=",">
+            (#{scope.roleMemberId}, #{scope.orgId}, #{actorId}, #{createTime}, #{clientIp})
+        </foreach>
     </insert>
 
     <delete id="deleteMemberScopesByUserId">
         DELETE FROM sys_data_scope
-        WHERE role_member_id IN (SELECT id FROM sys_group_member WHERE user_id = #{userId})
+        WHERE role_member_id IN (
+            SELECT id FROM sys_group_member
+            WHERE user_id = #{userId}
+              AND group_id IN (SELECT id FROM sys_access_group WHERE kind = 'ROLE')
+        )
     </delete>
 
     <delete id="deleteGroupMembersByUserId">
-        DELETE FROM sys_group_member WHERE user_id = #{userId}
+        DELETE FROM sys_group_member
+        WHERE user_id = #{userId}
+          AND group_id IN (SELECT id FROM sys_access_group WHERE kind = 'ROLE')
     </delete>
 
 </mapper>

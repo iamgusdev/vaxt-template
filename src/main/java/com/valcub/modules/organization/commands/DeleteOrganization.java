@@ -7,6 +7,7 @@ import com.valcub.shared.port.OrganizationReadPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.port.ClockProvider;
 import com.valcub.vaxt.port.EventPublisher;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,7 +17,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Vertical slice for deleting a leaf, unreferenced organization ({@code POST /system/organizations/{id}/delete}).
+ * Vertical slice for deleting a leaf, unreferenced organization ({@code POST /organizations/{id}/delete}).
  */
 @RestController
 public class DeleteOrganization {
@@ -45,10 +46,11 @@ public class DeleteOrganization {
     }
 
     @Transactional
-    @PostMapping("/system/organizations/{id}/delete")
+    @PreAuthorize("hasAuthority('organizations:delete')")
+    @PostMapping("/organizations/{id}/delete")
     public ApiResponse<Response> handle(@PathVariable String id) {
         Instant now = clockProvider.now();
-        long currentRevision = accessRevisionPort.currentRevision();
+        long currentRevision = accessRevisionPort.lockRevision();
         boolean referenced = organizationReadPort.isOrganizationReferenced(id);
 
         return OrganizationDecider.delete(id, organizationRepository.findAll(currentRevision), referenced, now)

@@ -11,7 +11,7 @@
     <select id="searchPage" resultType="com.valcub.modules.organization.repository.OrganizationMapper$OrganizationRow">
         SELECT id, parent_id, org_name AS name, org_level AS level, enabled
         FROM sys_org
-        WHERE (#{q} = '' OR LOWER(org_name) LIKE CONCAT('%', LOWER(#{q}), '%'))
+        WHERE (#{q} = '' OR LOWER(org_name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\')
         ORDER BY org_level, org_name, id
         LIMIT #{size} OFFSET #{offset}
     </select>
@@ -19,7 +19,7 @@
     <select id="countSearch" resultType="long">
         SELECT COUNT(1)
         FROM sys_org
-        WHERE (#{q} = '' OR LOWER(org_name) LIKE CONCAT('%', LOWER(#{q}), '%'))
+        WHERE (#{q} = '' OR LOWER(org_name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\')
     </select>
 
     <insert id="insert">
@@ -39,13 +39,20 @@
         WHERE id = #{id}
     </update>
 
-    <update id="updateLevel">
+    <update id="updateLevels">
         UPDATE sys_org
-        SET org_level = #{level},
+        SET org_level = CASE id
+            <foreach collection="cascades" item="c">
+                WHEN #{c.id} THEN #{c.level}
+            </foreach>
+            END,
             update_by = #{updateBy},
             update_time = #{updateTime},
             update_ip = #{updateIp}
-        WHERE id = #{id}
+        WHERE id IN
+        <foreach collection="cascades" item="c" open="(" separator="," close=")">
+            #{c.id}
+        </foreach>
     </update>
 
     <delete id="deleteById">

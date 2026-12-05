@@ -8,6 +8,7 @@ import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.port.ClockProvider;
 import com.valcub.vaxt.port.EventPublisher;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Optional;
 
 /**
- * Vertical slice for deleting a position ({@code POST /system/positions/{id}/delete}).
+ * Vertical slice for deleting a position ({@code POST /positions/{id}/delete}).
  */
 @RestController
 public class DeletePosition {
@@ -38,7 +39,8 @@ public class DeletePosition {
         this.eventPublisher = eventPublisher;
     }
 
-    @PostMapping("/system/positions/{id}/delete")
+    @PostMapping("/positions/{id}/delete")
+    @PreAuthorize("hasAuthority('positions:delete')")
     @Transactional
     public ApiResponse<Boolean> handle(@PathVariable String id) {
         Optional<PositionDetail> existingOpt = positionRepository.findDetailById(id);
@@ -49,10 +51,11 @@ public class DeletePosition {
         return PositionDecider.delete(existing.group(), clockProvider.now())
                 .fold(
                         outcome -> {
-                            positionRepository.deleteById(id);
+                            if (!positionRepository.deleteById(id)) {
+                                return ApiResponse.fail(PositionError.NOT_FOUND);
+                            }
                             accessRevisionPort.bumpRevision();
-                            PositionDecider.extractUserIds(existing.members())
-                                    .forEach(accessRevisionPort::revokeUserSessions);
+                            accessRevisionPort.revokeUserSessions(PositionDecider.extractUserIds(existing.members()));
                             eventPublisher.publishAll(outcome.events());
                             return ApiResponse.ok(true);
                         },

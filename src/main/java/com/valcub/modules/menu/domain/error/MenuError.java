@@ -8,6 +8,8 @@ import com.valcub.vaxt.kernel.DomainError;
 public enum MenuError implements DomainError {
 
     NOT_FOUND("BIZ_MENU_NOT_FOUND", "Menu not found"),
+    INVALID_NAME("BIZ_MENU_INVALID_NAME", "Menu name is required"),
+    INVALID_KIND("BIZ_MENU_INVALID_KIND", "Menu kind is required"),
     INVALID_HIERARCHY("BIZ_MENU_INVALID_HIERARCHY", "Invalid menu hierarchy or max depth exceeded"),
     INVALID_PARENT_KIND("BIZ_MENU_INVALID_PARENT_KIND", "Menu kind is not allowed under the specified parent"),
     INVALID_CHILD_KIND("BIZ_MENU_INVALID_CHILD_KIND", "Menu kind is incompatible with existing child menus"),
