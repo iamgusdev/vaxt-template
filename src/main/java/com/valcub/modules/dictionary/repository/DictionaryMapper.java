@@ -28,7 +28,14 @@ public interface DictionaryMapper {
     int createType(DictionaryType type);
 
     int updateType(@Param("code") String code, @Param("name") String name,
-                   @Param("enabled") boolean enabled, @Param("revision") long revision);
+                   @Param("enabled") boolean enabled, @Param("revision") long revision,
+                   @Param("nextRevision") long nextRevision);
+
+    int changeRevision(@Param("code") String code, @Param("nextRevision") long nextRevision);
+
+    int deleteItems(@Param("code") String code);
+
+    int deleteType(@Param("code") String code, @Param("revision") long revision);
 
     int createItem(@Param("id") String id, @Param("code") String code, @Param("value") String value,
                    @Param("label") String label, @Param("sortOrder") int sortOrder);

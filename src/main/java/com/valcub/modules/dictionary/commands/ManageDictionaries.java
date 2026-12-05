@@ -10,18 +10,23 @@ import com.valcub.vaxt.port.IdGenerator;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.security.SecureRandom;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
 @RestController
 public class ManageDictionaries {
     private static final Pattern CODE = Pattern.compile("[A-Za-z][A-Za-z0-9_.-]{0,63}");
+    private static final SecureRandom REVISIONS = new SecureRandom();
+    private static final long MAX_SAFE_INTEGER = (1L << 53) - 1;
     private final DictionaryMapper mapper;
     private final IdGenerator ids;
 
@@ -42,7 +47,7 @@ public class ManageDictionaries {
         if (!DictionaryValues.TYPES.contains(type)) {
             throw DictionaryRequest.invalid("valueType 仅支持 string、integer 或 boolean");
         }
-        var dictionary = new DictionaryType(code, request.text("name", 100), type, false, true, 0);
+        var dictionary = new DictionaryType(code, request.text("name", 100), type, false, true, nextRevision(0));
         try {
             mapper.createType(dictionary);
         } catch (DuplicateKeyException ex) {
@@ -61,7 +66,24 @@ public class ManageDictionaries {
         if (type.systemDefined() && !enabled) {
             throw protectedDictionary();
         }
-        checkRevision(mapper.updateType(code, request.text("name", 100), enabled, request.revision()));
+        checkRevision(mapper.updateType(code, request.text("name", 100), enabled, request.revision(),
+                nextRevision(type.revision())));
+        return ApiResponse.ok();
+    }
+
+    @DeleteMapping("/dictionaries/{code}")
+    @PreAuthorize("hasAuthority('dictionaries:delete')")
+    @Transactional
+    public ApiResponse<Void> deleteType(@PathVariable String code, @RequestParam long revision) {
+        var type = requireType(code);
+        if (type.systemDefined()) {
+            throw new BizException("BIZ_DICTIONARY_PROTECTED", "系统字典不能删除");
+        }
+        if (type.revision() != revision) {
+            throw revisionConflict();
+        }
+        mapper.deleteItems(code);
+        checkRevision(mapper.deleteType(code, revision));
         return ApiResponse.ok();
     }
 
@@ -69,8 +91,11 @@ public class ManageDictionaries {
     @PreAuthorize("hasAuthority('dictionaries:create')")
     @Transactional
     public ApiResponse<Void> createItem(@PathVariable String code, @RequestBody JsonNode body) {
-        var request = DictionaryRequest.read(body, "value", "label", "sortOrder");
+        var request = DictionaryRequest.read(body, "value", "label", "sortOrder", "revision");
         var type = requireType(code);
+        if (body.has("revision") && request.revision() != type.revision()) {
+            throw revisionConflict();
+        }
         if (type.systemDefined()) {
             throw protectedDictionary();
         }
@@ -87,6 +112,7 @@ public class ManageDictionaries {
         } catch (DuplicateKeyException ex) {
             throw new BizException("BIZ_DICTIONARY_DUPLICATE", "同一字典中的值必须唯一", ex);
         }
+        checkRevision(mapper.changeRevision(code, nextRevision(type.revision())));
         return ApiResponse.ok();
     }
 
@@ -102,6 +128,7 @@ public class ManageDictionaries {
         }
         checkRevision(mapper.updateItem(code, id, request.text("label", 100), request.sortOrder(),
                 enabled, request.revision()));
+        checkRevision(mapper.changeRevision(code, nextRevision(type.revision())));
         return ApiResponse.ok();
     }
 
@@ -113,13 +140,26 @@ public class ManageDictionaries {
         return type;
     }
 
+    // A fresh incarnation of the same code also needs a distinct, JSON-safe optimistic lock.
+    private static long nextRevision(long current) {
+        long next;
+        do {
+            next = REVISIONS.nextLong(1, MAX_SAFE_INTEGER + 1);
+        } while (next == current);
+        return next;
+    }
+
     private static BizException protectedDictionary() {
         return new BizException("BIZ_DICTIONARY_PROTECTED", "系统字典的值和启用状态受保护");
     }
 
+    private static BizException revisionConflict() {
+        return new BizException("BIZ_DICTIONARY_REVISION_CONFLICT", "字典或选项已变更，请刷新后重试");
+    }
+
     private static void checkRevision(int updated) {
         if (updated != 1) {
-            throw new BizException("BIZ_DICTIONARY_REVISION_CONFLICT", "字典或选项已变更，请刷新后重试");
+            throw revisionConflict();
         }
     }
 }

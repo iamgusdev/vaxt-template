@@ -42,13 +42,25 @@
 
     <insert id="createType">
         INSERT INTO sys_dictionary (dict_code, name, value_type, system_defined, enabled, revision)
-        VALUES (#{code}, #{name}, #{valueType}, FALSE, TRUE, 0)
+        VALUES (#{code}, #{name}, #{valueType}, FALSE, TRUE, #{revision})
     </insert>
 
     <update id="updateType">
-        UPDATE sys_dictionary SET name = #{name}, enabled = #{enabled}, revision = revision + 1
+        UPDATE sys_dictionary SET name = #{name}, enabled = #{enabled}, revision = #{nextRevision}
         WHERE dict_code = #{code} AND revision = #{revision}
     </update>
+
+    <update id="changeRevision">
+        UPDATE sys_dictionary SET revision = #{nextRevision} WHERE dict_code = #{code}
+    </update>
+
+    <delete id="deleteItems">
+        DELETE FROM sys_dictionary_item WHERE dict_code = #{code}
+    </delete>
+
+    <delete id="deleteType">
+        DELETE FROM sys_dictionary WHERE dict_code = #{code} AND revision = #{revision} AND system_defined = FALSE
+    </delete>
 
     <insert id="createItem">
         INSERT INTO sys_dictionary_item (id, dict_code, value_text, label, sort_order, enabled, revision)

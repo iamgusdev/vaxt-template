@@ -21,8 +21,9 @@ class DictionaryInstallationTest {
         assertEquals(1, sql.update("""
                 UPDATE sys_dictionary_item SET label = '未填写', sort_order = 9 WHERE id = 'sys.gender.0'
                 """));
-        assertEquals(1, sql.update("""
-                DELETE FROM sys_group_menu WHERE group_id = 'role-admin' AND menu_id = 'system-dictionaries-create'
+        assertEquals(2, sql.update("""
+                DELETE FROM sys_group_menu WHERE group_id = 'role-admin'
+                AND menu_id IN ('system-dictionaries-create', 'system-dictionaries-delete')
                 """));
         long revision = sql.queryForObject("SELECT revision FROM sys_access_revision WHERE id = 1", Long.class);
         seed.execute(db);

@@ -56,3 +56,39 @@ WHERE id = 1 AND NOT EXISTS (SELECT 1 FROM sys_management_migration WHERE name =
 INSERT INTO sys_management_migration (name) SELECT 'manage-dictionaries-v1'
 WHERE NOT EXISTS (SELECT 1 FROM sys_management_migration WHERE name = 'manage-dictionaries-v1');
 COMMIT;
+
+-- Existing installations also receive the separate delete permission, once.
+BEGIN;
+
+INSERT INTO sys_permission (code, name, create_by, create_time, create_ip)
+SELECT 'dictionaries:delete', '删除字典', 'system', CURRENT_TIMESTAMP(3), '0.0.0.0'
+WHERE NOT EXISTS (SELECT 1 FROM sys_management_migration WHERE name = 'dictionary-delete-v1')
+AND NOT EXISTS (SELECT 1 FROM sys_permission WHERE code = 'dictionaries:delete');
+
+INSERT INTO sys_menu (id, parent_id, name, kind, permission, sort_order, visible, cacheable, create_by, create_time, create_ip)
+SELECT 'system-dictionaries-delete', page.id, '删除字典', 'BUTTON', 'dictionaries:delete', 3, TRUE, FALSE,
+       'system', CURRENT_TIMESTAMP(3), '0.0.0.0'
+FROM sys_menu page
+WHERE page.path = '/dictionaries' AND page.kind = 'PAGE'
+AND NOT EXISTS (SELECT 1 FROM sys_management_migration WHERE name = 'dictionary-delete-v1')
+AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE permission = 'dictionaries:delete');
+
+INSERT INTO sys_group_menu (group_id, menu_id, create_by, create_time, create_ip)
+SELECT g.id, button.id, 'system', CURRENT_TIMESTAMP(3), '0.0.0.0'
+FROM sys_access_group g
+JOIN sys_group_menu page_grant ON page_grant.group_id = g.id
+JOIN sys_menu page ON page.id = page_grant.menu_id AND page.path = '/dictionaries' AND page.kind = 'PAGE'
+JOIN sys_menu button ON button.parent_id = page.id AND button.kind = 'BUTTON' AND button.permission = 'dictionaries:delete'
+WHERE g.kind = 'ROLE' AND g.code = 'SYSTEM_ADMINISTRATOR'
+AND NOT EXISTS (SELECT 1 FROM sys_management_migration WHERE name = 'dictionary-delete-v1')
+AND EXISTS (
+    SELECT 1 FROM sys_group_menu maintenance JOIN sys_menu action ON action.id = maintenance.menu_id
+    WHERE maintenance.group_id = g.id AND action.parent_id = page.id AND action.permission = 'dictionaries:update'
+)
+AND NOT EXISTS (SELECT 1 FROM sys_group_menu gm WHERE gm.group_id = g.id AND gm.menu_id = button.id);
+
+UPDATE sys_access_revision SET revision = revision + 1
+WHERE id = 1 AND NOT EXISTS (SELECT 1 FROM sys_management_migration WHERE name = 'dictionary-delete-v1');
+INSERT INTO sys_management_migration (name) SELECT 'dictionary-delete-v1'
+WHERE NOT EXISTS (SELECT 1 FROM sys_management_migration WHERE name = 'dictionary-delete-v1');
+COMMIT;

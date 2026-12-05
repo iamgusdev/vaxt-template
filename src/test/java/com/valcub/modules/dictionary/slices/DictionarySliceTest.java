@@ -64,7 +64,7 @@ class DictionarySliceTest {
                 .containsExactly(new DictionaryReadPort.Option(0L, "待交付", 2, false));
 
         assertSuccess(put(items + "/" + id), admin, Map.of("label", "待交付", "sortOrder", 2, "enabled", true, "revision", 2));
-        assertSuccess(put(CATALOG + "/" + code), admin, Map.of("name", "已停用的字典", "enabled", false, "revision", 0));
+        assertSuccess(put(CATALOG + "/" + code), admin, Map.of("name", "已停用的字典", "enabled", false, "revision", typeRevision(code, admin)));
         assertThat(dictionaries.accepts(code, 0)).isFalse();
         assertThat(dictionaries.options(List.of(code)).get(code).getFirst().enabled()).isFalse();
         assertThat(dictionaries.bindable(List.of(code), "integer")).isEmpty();
@@ -118,6 +118,86 @@ class DictionarySliceTest {
         assertThat(response(get(items), admin, null).path("data").size()).isOne();
         assertThat(dictionaries.accepts(code, false)).isTrue();
         assertThat(dictionaries.accepts(code, "false")).isFalse();
+    }
+
+    @Test
+    void deleteRequiresItsOwnPermissionAndProtectsSystemTypes() throws Exception {
+        String path = CATALOG + "/sys.gender";
+        String admin = token("dictionaries:delete", "dictionaries:query");
+        String revision = Long.toString(typeRevision("sys.gender", admin));
+        mvc.perform(delete(path).param("revision", revision)).andExpect(status().isUnauthorized());
+        mvc.perform(delete(path).param("revision", revision).header("Authorization",
+                        token("dictionaries:query", "dictionaries:update", "dictionaries:create")))
+                .andExpect(status().isForbidden());
+        assertFailure(delete(path).param("revision", revision), admin, null, "BIZ_DICTIONARY_PROTECTED");
+        assertThat(response(get(path + "/items"), admin, null).path("data").size()).isEqualTo(3);
+    }
+
+    @Test
+    void staleDeleteKeepsChangedItemsAndCannotDeleteARecreatedDictionary() throws Exception {
+        String admin = token("dictionaries:create", "dictionaries:query", "dictionaries:update", "dictionaries:delete");
+        String code = "delivery.temp";
+        String path = CATALOG + "/" + code;
+        String items = path + "/items";
+        var type = Map.of("code", code, "name", "临时状态", "valueType", "string");
+        assertSuccess(post(CATALOG), admin, type);
+        long emptyRevision = typeRevision(code, admin);
+        assertSuccess(post(items), admin, Map.of("value", "draft", "label", "草稿"));
+        assertFailure(delete(path).param("revision", Long.toString(emptyRevision)), admin, null,
+                "BIZ_DICTIONARY_REVISION_CONFLICT");
+
+        var item = response(get(items), admin, null).path("data").get(0);
+        long beforeEdit = typeRevision(code, admin);
+        assertSuccess(put(items + "/" + item.path("id").asText()), admin,
+                Map.of("label", "新草稿", "sortOrder", 1, "enabled", true, "revision", item.path("revision").asLong()));
+        assertFailure(delete(path).param("revision", Long.toString(beforeEdit)), admin, null,
+                "BIZ_DICTIONARY_REVISION_CONFLICT");
+        assertThat(response(get(items), admin, null).path("data").get(0).path("label").asText()).isEqualTo("新草稿");
+
+        long confirmed = typeRevision(code, admin);
+        assertSuccess(delete(path).param("revision", Long.toString(confirmed)), admin, null);
+        assertFailure(get(items), admin, null, "BIZ_DICTIONARY_NOT_FOUND");
+        assertThat(dictionaries.bindable(List.of(code), "string")).isEmpty();
+        assertSuccess(post(CATALOG), admin, type);
+        assertFailure(delete(path).param("revision", Long.toString(confirmed)), admin, null,
+                "BIZ_DICTIONARY_REVISION_CONFLICT");
+        assertFailure(post(items), admin, Map.of("value", "old", "label", "旧草稿", "revision", confirmed),
+                "BIZ_DICTIONARY_REVISION_CONFLICT");
+        assertThat(response(get(items), admin, null).path("data").size()).isZero();
+        assertSuccess(delete(path).param("revision", Long.toString(typeRevision(code, admin))), admin, null);
+    }
+
+    @Test
+    void concurrentDeleteAndAddHaveOneCommittedOutcome() throws Exception {
+        String admin = token("dictionaries:create", "dictionaries:query", "dictionaries:delete");
+        String code = "test.concurrent-delete";
+        String path = CATALOG + "/" + code;
+        assertSuccess(post(CATALOG), admin, Map.of("code", code, "name", "同时新增与删除", "valueType", "boolean"));
+        String revision = Long.toString(typeRevision(code, admin));
+        Callable<JsonNode> remove = () -> response(delete(path).param("revision", revision), admin, null);
+        Callable<JsonNode> add = () -> response(post(path + "/items"), admin, Map.of("value", false, "label", "否"));
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var calls = executor.invokeAll(List.of(remove, add));
+            String removeResult = calls.get(0).get().path("code").asText();
+            String addResult = calls.get(1).get().path("code").asText();
+            if ("OK".equals(removeResult)) {
+                assertThat(addResult).isEqualTo("BIZ_DICTIONARY_NOT_FOUND");
+                assertFailure(get(path + "/items"), admin, null, "BIZ_DICTIONARY_NOT_FOUND");
+            } else {
+                assertThat(removeResult).isEqualTo("BIZ_DICTIONARY_REVISION_CONFLICT");
+                assertThat(addResult).isEqualTo("OK");
+                assertThat(dictionaries.accepts(code, false)).isTrue();
+            }
+        }
+    }
+
+    private long typeRevision(String code, String user) throws Exception {
+        for (var row : response(get(CATALOG), user, null).path("data")) {
+            if (code.equals(row.path("code").asText())) {
+                return row.path("revision").longValue();
+            }
+        }
+        throw new AssertionError("Missing dictionary " + code);
     }
 
     private String token(String... permissions) {
