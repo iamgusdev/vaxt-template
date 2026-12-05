@@ -80,14 +80,13 @@ public class PositionRepository {
     }
 
     public boolean deleteById(String id) {
-        int deleted = mapper.deleteGroup(id);
-        if (deleted == 0) {
+        if (mapper.selectById(id) == null) {
             return false;
         }
         mapper.deletePositionScopes(id);
         mapper.deleteGroupMembers(id);
         mapper.deleteGroupMenus(id);
-        return true;
+        return mapper.deleteGroup(id) > 0;
     }
 
     private void insertAssociations(PositionDetail detail, String actorId, Instant now, String clientIp) {

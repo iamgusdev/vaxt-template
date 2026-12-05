@@ -5,7 +5,7 @@
     <select id="countByFilter" resultType="long">
         SELECT COUNT(1) FROM sys_access_group WHERE kind = 'POSITION'
         <if test="q != null and q != ''">
-            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\' OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\')
+            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!' OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!')
         </if>
         <if test="organizationId != null and organizationId != ''">
             AND org_id = #{organizationId}
@@ -15,7 +15,7 @@
     <select id="selectPage" resultType="com.valcub.modules.position.domain.model.PositionGroup">
         SELECT id, code, name, org_id AS organization_id FROM sys_access_group WHERE kind = 'POSITION'
         <if test="q != null and q != ''">
-            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\' OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\')
+            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!' OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!')
         </if>
         <if test="organizationId != null and organizationId != ''">
             AND org_id = #{organizationId}

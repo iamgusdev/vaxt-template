@@ -17,8 +17,8 @@ public final class SqlLikeUtils {
             return "";
         }
         return trimmed
-                .replace("\\", "\\\\")
-                .replace("%", "\\%")
-                .replace("_", "\\_");
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
     }
 }

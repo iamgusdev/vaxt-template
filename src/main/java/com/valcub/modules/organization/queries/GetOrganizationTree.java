@@ -17,6 +17,26 @@ import java.util.List;
 @RestController
 public class GetOrganizationTree {
 
+    public record OrganizationTreeItem(
+            String id,
+            String parentId,
+            String name,
+            int level,
+            boolean enabled,
+            long revision
+    ) {
+        static OrganizationTreeItem from(OrganizationNode node) {
+            return new OrganizationTreeItem(
+                    node.id(),
+                    node.parentId(),
+                    node.name(),
+                    node.level(),
+                    node.enabled(),
+                    node.version()
+            );
+        }
+    }
+
     private final AccessRevisionPort accessRevisionPort;
     private final OrganizationRepository organizationRepository;
 
@@ -30,9 +50,11 @@ public class GetOrganizationTree {
 
     @PreAuthorize("hasAuthority('organizations:query')")
     @GetMapping("/organizations/tree")
-    public ApiResponse<List<TreeNode<OrganizationNode>>> handle() {
+    public ApiResponse<List<TreeNode<OrganizationTreeItem>>> handle() {
         long revision = accessRevisionPort.currentRevision();
-        List<OrganizationNode> orgs = organizationRepository.findAll(revision);
-        return ApiResponse.ok(TreeNode.build(orgs, OrganizationNode::id, OrganizationNode::parentId));
+        List<OrganizationTreeItem> orgs = organizationRepository.findAll(revision).stream()
+                .map(OrganizationTreeItem::from)
+                .toList();
+        return ApiResponse.ok(TreeNode.build(orgs, OrganizationTreeItem::id, OrganizationTreeItem::parentId));
     }
 }

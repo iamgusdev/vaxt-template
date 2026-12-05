@@ -12,9 +12,9 @@
         SELECT id, parent_id, name, kind, path, permission, sort_order, visible, cacheable, open_in_new_tab, icon
         FROM sys_menu
         WHERE (#{q} = ''
-            OR LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\'
-            OR LOWER(COALESCE(path, '')) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\'
-            OR LOWER(COALESCE(permission, '')) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\')
+            OR LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!'
+            OR LOWER(COALESCE(path, '')) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!'
+            OR LOWER(COALESCE(permission, '')) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!')
         ORDER BY parent_id, sort_order, id
         LIMIT #{size} OFFSET #{offset}
     </select>
@@ -23,9 +23,9 @@
         SELECT COUNT(1)
         FROM sys_menu
         WHERE (#{q} = ''
-            OR LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\'
-            OR LOWER(COALESCE(path, '')) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\'
-            OR LOWER(COALESCE(permission, '')) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\')
+            OR LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!'
+            OR LOWER(COALESCE(path, '')) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!'
+            OR LOWER(COALESCE(permission, '')) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!')
     </select>
 
     <select id="selectChildIds" resultType="string">

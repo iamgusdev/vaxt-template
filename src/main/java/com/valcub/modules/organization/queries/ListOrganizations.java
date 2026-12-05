@@ -17,6 +17,26 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class ListOrganizations {
 
+    public record OrganizationItem(
+            String id,
+            String parentId,
+            String name,
+            int level,
+            boolean enabled,
+            long revision
+    ) {
+        static OrganizationItem from(OrganizationNode node) {
+            return new OrganizationItem(
+                    node.id(),
+                    node.parentId(),
+                    node.name(),
+                    node.level(),
+                    node.enabled(),
+                    node.version()
+            );
+        }
+    }
+
     private final AccessRevisionPort accessRevisionPort;
     private final OrganizationRepository organizationRepository;
 
@@ -30,12 +50,15 @@ public class ListOrganizations {
 
     @PreAuthorize("hasAuthority('organizations:query')")
     @GetMapping("/organizations")
-    public ApiResponse<PageResult<OrganizationNode>> handle(
+    public ApiResponse<PageResult<OrganizationItem>> handle(
             @RequestParam(defaultValue = "") String q,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
         long revision = accessRevisionPort.currentRevision();
-        return ApiResponse.ok(organizationRepository.search(q, new PageQuery(page, size), revision));
+        return ApiResponse.ok(
+                organizationRepository.search(q, new PageQuery(page, size), revision)
+                        .map(OrganizationItem::from)
+        );
     }
 }

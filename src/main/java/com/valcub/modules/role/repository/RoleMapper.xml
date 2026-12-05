@@ -5,14 +5,14 @@
     <select id="countByKeyword" resultType="long">
         SELECT COUNT(1) FROM sys_access_group WHERE kind = 'ROLE'
         <if test="q != null and q != ''">
-            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\' OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\')
+            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!' OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!')
         </if>
     </select>
 
     <select id="selectPage" resultType="com.valcub.modules.role.domain.model.RoleGroup">
         SELECT id, code, name FROM sys_access_group WHERE kind = 'ROLE'
         <if test="q != null and q != ''">
-            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\' OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '\')
+            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!' OR LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!')
         </if>
         ORDER BY name, id LIMIT #{size} OFFSET #{offset}
     </select>

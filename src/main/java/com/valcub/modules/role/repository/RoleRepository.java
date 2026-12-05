@@ -83,14 +83,13 @@ public class RoleRepository {
     }
 
     public boolean deleteById(String id) {
-        int deleted = mapper.deleteGroup(id);
-        if (deleted == 0) {
+        if (mapper.selectById(id) == null) {
             return false;
         }
         mapper.deleteMemberScopesByGroup(id);
         mapper.deleteGroupMembers(id);
         mapper.deleteGroupMenus(id);
-        return true;
+        return mapper.deleteGroup(id) > 0;
     }
 
     private void insertAssociations(RoleDetail detail, String actorId, Instant now, String clientIp) {
