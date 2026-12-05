@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.valcub.vaxt.kernel.BizException;
 import com.valcub.vaxt.model.ResponseCode;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 /** Parses the write contract without Jackson's default string/number/boolean coercions. */
@@ -19,6 +21,26 @@ record DictionaryRequest(JsonNode body) {
             }
         });
         return new DictionaryRequest(body);
+    }
+
+    DictionaryRequest optionalObject(String field, String... fields) {
+        JsonNode node = body.get(field);
+        return node == null ? null : read(node, fields);
+    }
+
+    List<DictionaryRequest> array(String field, String... fields) {
+        JsonNode node = body.get(field);
+        if (node == null) {
+            return List.of();
+        }
+        if (!node.isArray()) {
+            throw invalid(field + " 必须是数组");
+        }
+        var requests = new ArrayList<DictionaryRequest>(node.size());
+        for (JsonNode element : node) {
+            requests.add(read(element, fields));
+        }
+        return requests;
     }
 
     String text(String field, int maxLength) {

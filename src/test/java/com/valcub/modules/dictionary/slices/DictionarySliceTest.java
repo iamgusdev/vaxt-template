@@ -2,6 +2,7 @@ package com.valcub.modules.dictionary.slices;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.valcub.modules.dictionary.repository.DictionaryMapper;
 import com.valcub.shared.port.DictionaryReadPort;
 import com.valcub.shared.port.DictionaryOptionsQuery;
 import com.valcub.vaxt.model.CurrentUser;
@@ -31,6 +32,7 @@ class DictionarySliceTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired TokenProvider tokens;
+    @Autowired DictionaryMapper mapper;
     @Autowired DictionaryReadPort dictionaries;
     @Autowired DictionaryOptionsQuery publicOptions;
 
@@ -70,6 +72,88 @@ class DictionarySliceTest {
         assertThat(dictionaries.accepts(code, 0)).isFalse();
         assertThat(publicOptions.allOptions().get(code).getFirst().enabled()).isFalse();
         assertThat(dictionaries.bindable(List.of(code), "integer")).isEmpty();
+    }
+
+    @Test
+    void createDictionaryWithInitialItemsOrRollBackAllOfIt() throws Exception {
+        String creator = token("dictionaries:create", "dictionaries:query");
+        String code = "delivery.aggregate-create";
+        String path = CATALOG + "/" + code;
+        var no = Map.of("value", false, "label", "未完成", "sortOrder", 1);
+        var yes = Map.of("value", true, "label", "已完成", "sortOrder", 2);
+        String previousVersion = mapper.catalogVersion();
+        assertFailure(post(CATALOG), creator, Map.of("code", code, "name", "完成状态", "valueType", "boolean",
+                "newItems", List.of(no, no)), "BIZ_DICTIONARY_DUPLICATE");
+        assertFailure(get(path + "/items"), creator, null, "BIZ_DICTIONARY_NOT_FOUND");
+        assertThat(mapper.catalogVersion()).isEqualTo(previousVersion);
+        assertThat(publicOptions.allOptions()).doesNotContainKey(code);
+
+        assertSuccess(post(CATALOG), creator, Map.of("code", code, "name", "完成状态", "valueType", "boolean",
+                "newItems", List.of(no, yes)));
+        assertThat(mapper.catalogVersion()).isNotEqualTo(previousVersion);
+        assertThat(publicOptions.allOptions().get(code)).containsExactly(
+                new DictionaryOptionsQuery.Option(false, "未完成", 1, true),
+                new DictionaryOptionsQuery.Option(true, "已完成", 2, true));
+    }
+
+    @Test
+    void saveDictionaryAndItemsTogetherAndKeepStateOnStaleVersions() throws Exception {
+        String admin = token("dictionaries:create", "dictionaries:update", "dictionaries:query");
+        String code = "delivery.aggregate-edit";
+        String path = CATALOG + "/" + code;
+        assertSuccess(post(CATALOG), admin, Map.of("code", code, "name", "起始名称", "valueType", "integer",
+                "newItems", List.of(Map.of("value", 0, "label", "待处理"))));
+        var original = response(get(path + "/items"), admin, null).path("data").get(0);
+        long revision = typeRevision(code, admin);
+        long itemRevision = original.path("revision").asLong();
+        String id = original.path("id").asText();
+        var info = Map.of("name", "更新后的名称", "enabled", true);
+        var additions = List.of(Map.of("value", 1, "label", "进行中", "sortOrder", 2));
+        var changed = Map.of("id", id, "label", "草稿", "sortOrder", 1, "enabled", false, "revision", itemRevision);
+        var stale = Map.of("id", id, "label", "草稿", "sortOrder", 1, "enabled", false, "revision", itemRevision + 1);
+        String previousVersion = mapper.catalogVersion();
+
+        assertFailure(put(path + "/draft"), admin, Map.of("revision", revision, "info", info,
+                "newItems", additions, "updatedItems", List.of(stale)), "BIZ_DICTIONARY_REVISION_CONFLICT");
+        assertThat(mapper.getType(code).name()).isEqualTo("起始名称");
+        assertThat(typeRevision(code, admin)).isEqualTo(revision);
+        assertThat(mapper.catalogVersion()).isEqualTo(previousVersion);
+        assertThat(response(get(path + "/items"), admin, null).path("data")).containsExactly(original);
+
+        var draft = Map.of("revision", revision, "info", info, "newItems", additions, "updatedItems", List.of(changed));
+        assertSuccess(put(path + "/draft"), admin, draft);
+        assertThat(mapper.getType(code).name()).isEqualTo("更新后的名称");
+        assertThat(typeRevision(code, admin)).isNotEqualTo(revision);
+        assertThat(publicOptions.allOptions().get(code)).containsExactly(
+                new DictionaryOptionsQuery.Option(0L, "草稿", 1, false),
+                new DictionaryOptionsQuery.Option(1L, "进行中", 2, true));
+        assertFailure(put(path + "/draft"), admin, draft, "BIZ_DICTIONARY_REVISION_CONFLICT");
+    }
+
+    @Test
+    void draftChecksEachWritePermissionAndProtectsSystemValues() throws Exception {
+        String creator = token("dictionaries:create", "dictionaries:query");
+        String editor = token("dictionaries:update", "dictionaries:query");
+        String admin = token("dictionaries:create", "dictionaries:update", "dictionaries:query");
+        String code = "delivery.aggregate-permissions";
+        String path = CATALOG + "/" + code + "/draft";
+        assertSuccess(post(CATALOG), creator, Map.of("code", code, "name", "待维护", "valueType", "string"));
+        long revision = typeRevision(code, creator);
+        var add = List.of(Map.of("value", "a", "label", "甲"));
+        var info = Map.of("name", "已维护", "enabled", true);
+        assertForbidden(put(path), creator, Map.of("revision", revision, "info", info, "newItems", add));
+        assertForbidden(put(path), editor, Map.of("revision", revision, "newItems", add));
+        assertSuccess(put(path), creator, Map.of("revision", revision, "newItems", add));
+        assertSuccess(put(path), editor, Map.of("revision", typeRevision(code, editor), "info", info));
+        assertThat(mapper.getType(code).name()).isEqualTo("已维护");
+
+        String system = CATALOG + "/sys.enabled/draft";
+        long systemRevision = typeRevision("sys.enabled", admin);
+        assertFailure(put(system), admin, Map.of("revision", systemRevision, "newItems", List.of(Map.of(
+                "value", false, "label", "扩充"))), "BIZ_DICTIONARY_PROTECTED");
+        assertFailure(put(system), admin, Map.of("revision", systemRevision, "updatedItems", List.of(Map.of(
+                "id", "sys.enabled.false", "label", "停用", "sortOrder", 1, "enabled", false, "revision", 0))),
+                "BIZ_DICTIONARY_PROTECTED");
     }
 
     @Test
@@ -206,6 +290,11 @@ class DictionarySliceTest {
         }
         var result = mvc.perform(request).andExpect(status().isOk()).andReturn();
         return json.readTree(result.getResponse().getContentAsByteArray());
+    }
+
+    private void assertForbidden(MockHttpServletRequestBuilder request, String user, Object body) throws Exception {
+        mvc.perform(request.header("Authorization", user).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(body))).andExpect(status().isForbidden());
     }
 
     private void assertSuccess(MockHttpServletRequestBuilder request, String token, Object body) throws Exception {

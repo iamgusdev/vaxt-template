@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.security.SecureRandom;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -40,7 +41,7 @@ public class ManageDictionaries {
     @PreAuthorize("hasAuthority('dictionaries:create')")
     @Transactional
     public ApiResponse<Void> createType(@RequestBody JsonNode body) {
-        var request = DictionaryRequest.read(body, "code", "name", "valueType");
+        var request = DictionaryRequest.read(body, "code", "name", "valueType", "newItems");
         String code = request.text("code", 64);
         if (!CODE.matcher(code).matches() || code.toLowerCase(Locale.ROOT).startsWith("sys.")) {
             throw DictionaryRequest.invalid("code 须以字母开头，由字母、数字、点、下划线或连字符组成；sys. 为保留前缀");
@@ -50,10 +51,14 @@ public class ManageDictionaries {
             throw DictionaryRequest.invalid("valueType 仅支持 string、integer 或 boolean");
         }
         var dictionary = new DictionaryType(code, request.text("name", 100), type, false, true, nextRevision(0));
+        var newItems = newItems(request);
         try {
             mapper.createType(dictionary);
         } catch (DuplicateKeyException ex) {
             throw new BizException("BIZ_DICTIONARY_DUPLICATE", "字典编码已存在", ex);
+        }
+        for (var item : newItems) {
+            insertItem(dictionary, true, item);
         }
         advanceCatalogVersion();
         return ApiResponse.ok();
@@ -66,11 +71,36 @@ public class ManageDictionaries {
         var request = DictionaryRequest.read(body, "name", "enabled", "revision");
         var type = requireType(code);
         boolean enabled = request.enabled();
-        if (type.systemDefined() && !enabled) {
-            throw protectedDictionary();
+        updateType(type, request.text("name", 100), enabled, request.revision());
+        advanceCatalogVersion();
+        return ApiResponse.ok();
+    }
+
+    @PutMapping("/dictionaries/{code}/draft")
+    @PreAuthorize("""
+            hasAnyAuthority('dictionaries:create', 'dictionaries:update')
+            and (!#body.has('newItems') or hasAuthority('dictionaries:create'))
+            and ((!#body.has('info') and !#body.has('updatedItems')) or hasAuthority('dictionaries:update'))
+            """)
+    @Transactional
+    public ApiResponse<Void> saveDraft(@PathVariable String code, @RequestBody JsonNode body) {
+        var request = DictionaryRequest.read(body, "revision", "info", "newItems", "updatedItems");
+        var info = request.optionalObject("info", "name", "enabled");
+        var newItems = newItems(request);
+        var updatedItems = request.array("updatedItems", "id", "label", "sortOrder", "enabled", "revision");
+        if (info == null && newItems.isEmpty() && updatedItems.isEmpty()) {
+            throw DictionaryRequest.invalid("请提交字典信息或字典项的修改");
         }
-        checkRevision(mapper.updateType(code, request.text("name", 100), enabled, request.revision(),
-                nextRevision(type.revision())));
+        var type = requireType(code);
+        String name = info == null ? type.name() : info.text("name", 100);
+        boolean enabled = info == null ? type.enabled() : info.enabled();
+        updateType(type, name, enabled, request.revision());
+        for (var item : newItems) {
+            insertItem(type, enabled, item);
+        }
+        for (var item : updatedItems) {
+            updateItem(type, item.text("id", 64), item);
+        }
         advanceCatalogVersion();
         return ApiResponse.ok();
     }
@@ -101,22 +131,7 @@ public class ManageDictionaries {
         if (body.has("revision") && request.revision() != type.revision()) {
             throw revisionConflict();
         }
-        if (type.systemDefined()) {
-            throw protectedDictionary();
-        }
-        if (!type.enabled()) {
-            throw DictionaryRequest.invalid("字典已停用，请先启用字典");
-        }
-        String value = DictionaryValues.encode(type.valueType(), request.value());
-        if (value == null) {
-            throw DictionaryRequest.invalid("value 与字典类型不符、超出支持范围或包含首尾空白");
-        }
-        int order = body.has("sortOrder") ? request.sortOrder() : 0;
-        try {
-            mapper.createItem(String.valueOf(ids.nextId()), code, value, request.text("label", 100), order);
-        } catch (DuplicateKeyException ex) {
-            throw new BizException("BIZ_DICTIONARY_DUPLICATE", "同一字典中的值必须唯一", ex);
-        }
+        insertItem(type, type.enabled(), request);
         checkRevision(mapper.changeRevision(code, nextRevision(type.revision())));
         advanceCatalogVersion();
         return ApiResponse.ok();
@@ -128,15 +143,49 @@ public class ManageDictionaries {
     public ApiResponse<Void> updateItem(@PathVariable String code, @PathVariable String id, @RequestBody JsonNode body) {
         var request = DictionaryRequest.read(body, "label", "sortOrder", "enabled", "revision");
         var type = requireType(code);
+        updateItem(type, id, request);
+        checkRevision(mapper.changeRevision(code, nextRevision(type.revision())));
+        advanceCatalogVersion();
+        return ApiResponse.ok();
+    }
+
+    private static List<DictionaryRequest> newItems(DictionaryRequest request) {
+        return request.array("newItems", "value", "label", "sortOrder");
+    }
+
+    private void updateType(DictionaryType type, String name, boolean enabled, long revision) {
+        if (type.systemDefined() && !enabled) {
+            throw protectedDictionary();
+        }
+        checkRevision(mapper.updateType(type.code(), name, enabled, revision, nextRevision(type.revision())));
+    }
+
+    private void insertItem(DictionaryType type, boolean enabled, DictionaryRequest request) {
+        if (type.systemDefined()) {
+            throw protectedDictionary();
+        }
+        if (!enabled) {
+            throw DictionaryRequest.invalid("字典已停用，请先启用字典");
+        }
+        String value = DictionaryValues.encode(type.valueType(), request.value());
+        if (value == null) {
+            throw DictionaryRequest.invalid("value 与字典类型不符、超出支持范围或包含首尾空白");
+        }
+        int order = request.body().has("sortOrder") ? request.sortOrder() : 0;
+        try {
+            mapper.createItem(String.valueOf(ids.nextId()), type.code(), value, request.text("label", 100), order);
+        } catch (DuplicateKeyException ex) {
+            throw new BizException("BIZ_DICTIONARY_DUPLICATE", "同一字典中的值必须唯一", ex);
+        }
+    }
+
+    private void updateItem(DictionaryType type, String id, DictionaryRequest request) {
         boolean enabled = request.enabled();
         if (type.systemDefined() && !enabled) {
             throw protectedDictionary();
         }
-        checkRevision(mapper.updateItem(code, id, request.text("label", 100), request.sortOrder(),
+        checkRevision(mapper.updateItem(type.code(), id, request.text("label", 100), request.sortOrder(),
                 enabled, request.revision()));
-        checkRevision(mapper.changeRevision(code, nextRevision(type.revision())));
-        advanceCatalogVersion();
-        return ApiResponse.ok();
     }
 
     private void advanceCatalogVersion() {
