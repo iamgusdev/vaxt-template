@@ -91,6 +91,14 @@
 				</includes>
 			</resource>
 		</resources>
+		<testResources>
+			<testResource><directory>src/test/resources</directory></testResource>
+			<testResource>
+				<directory>sql/dictionaries</directory>
+				<targetPath>dictionary-install</targetPath>
+				<includes><include>seed.sql</include></includes>
+			</testResource>
+		</testResources>
 		<plugins>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>

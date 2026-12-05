@@ -25,6 +25,7 @@ public class ListUsers {
             String fullName,
             String organizationId,
             boolean enabled,
+            int gender,
             String mobile,
             String email,
             long revision
@@ -57,6 +58,7 @@ public class ListUsers {
                         u.fullName(),
                         u.organizationId(),
                         u.enabled(),
+                        u.gender(),
                         u.mobile(),
                         u.email(),
                         revision

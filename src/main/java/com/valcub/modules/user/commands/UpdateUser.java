@@ -1,10 +1,12 @@
 package com.valcub.modules.user.commands;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.valcub.modules.user.domain.SysUser;
 import com.valcub.modules.user.domain.UserError;
 import com.valcub.modules.user.repository.UserRepository;
 import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
+import com.valcub.shared.port.DictionaryReadPort;
 import com.valcub.shared.port.OrganizationReadPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.CurrentUser;
@@ -31,6 +33,7 @@ public class UpdateUser {
     public record Request(
             @NotBlank @Size(max = 100) String fullName,
             @NotBlank @Size(max = 64) String organizationId,
+            JsonNode gender,
             @Size(max = 20) String mobile,
             @Email @Size(max = 100) String email
     ) {
@@ -40,17 +43,20 @@ public class UpdateUser {
     private final UserRepository userRepository;
     private final OrganizationReadPort organizationReadPort;
     private final AccessRevisionPort accessRevisionPort;
+    private final DictionaryReadPort dictionaries;
 
     public UpdateUser(
             ClockProvider clockProvider,
             UserRepository userRepository,
             OrganizationReadPort organizationReadPort,
-            AccessRevisionPort accessRevisionPort
+            AccessRevisionPort accessRevisionPort,
+            DictionaryReadPort dictionaries
     ) {
         this.clockProvider = clockProvider;
         this.userRepository = userRepository;
         this.organizationReadPort = organizationReadPort;
         this.accessRevisionPort = accessRevisionPort;
+        this.dictionaries = dictionaries;
     }
 
     @PostMapping("/users/{id}")
@@ -74,6 +80,10 @@ public class UpdateUser {
         if (organizationId == null || !organizationReadPort.existsEnabled(organizationId)) {
             return ApiResponse.fail(UserError.ORGANIZATION_DISABLED_OR_MISSING);
         }
+        var gender = UserGender.resolve(request.gender(), current.gender(), dictionaries);
+        if (gender.isEmpty()) {
+            return ApiResponse.fail(UserError.GENDER_INVALID);
+        }
         if (!accessRevisionPort.verifyAndBumpRevision(revision)) {
             return ApiResponse.fail(UserError.REVISION_CONFLICT);
         }
@@ -85,7 +95,7 @@ public class UpdateUser {
                 request.fullName().trim(),
                 organizationId,
                 current.enabled(),
-                current.gender(),
+                gender.getAsInt(),
                 normalizeOptional(request.mobile()),
                 normalizeOptional(request.email()),
                 current.createBy(),

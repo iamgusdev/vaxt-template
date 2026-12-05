@@ -1,0 +1,38 @@
+package com.valcub.modules.dictionary.slices;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class DictionaryInstallationTest {
+    @Test
+    void repeatInstallPreservesLabelsOrderingAndRevokedGrants() {
+        var db = new DriverManagerDataSource("jdbc:h2:mem:dictionary_install;MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
+        var seed = new ResourceDatabasePopulator(new ClassPathResource("dictionary-install/seed.sql"));
+        new ResourceDatabasePopulator(new ClassPathResource("test-schema.sql")).execute(db);
+        seed.execute(db);
+        var sql = new JdbcTemplate(db);
+        assertEquals(4, sql.queryForObject("SELECT COUNT(*) FROM sys_dictionary", Integer.class));
+        assertEquals(10, sql.queryForObject("SELECT COUNT(*) FROM sys_dictionary_item", Integer.class));
+        assertEquals(1, sql.update("""
+                UPDATE sys_dictionary_item SET label = '未填写', sort_order = 9 WHERE id = 'sys.gender.0'
+                """));
+        assertEquals(1, sql.update("""
+                DELETE FROM sys_group_menu WHERE group_id = 'role-admin' AND menu_id = 'system-dictionaries-create'
+                """));
+        long revision = sql.queryForObject("SELECT revision FROM sys_access_revision WHERE id = 1", Long.class);
+        seed.execute(db);
+        assertEquals("未填写", sql.queryForObject("""
+                SELECT label FROM sys_dictionary_item WHERE id = 'sys.gender.0' AND sort_order = 9
+                """, String.class));
+        assertEquals(10, sql.queryForObject("SELECT COUNT(*) FROM sys_dictionary_item", Integer.class));
+        assertEquals(3, sql.queryForObject("""
+                SELECT COUNT(*) FROM sys_group_menu WHERE group_id = 'role-admin' AND menu_id LIKE 'system-dictionaries%'
+                """, Integer.class));
+        assertEquals(revision, sql.queryForObject("SELECT revision FROM sys_access_revision WHERE id = 1", Long.class));
+    }
+}

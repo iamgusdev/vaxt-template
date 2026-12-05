@@ -34,6 +34,7 @@
         UPDATE sys_user
         SET full_name = #{fullName},
             dept_id = #{organizationId},
+            gender = #{gender},
             mobile_number = #{mobile},
             email = #{email},
             update_by = #{updateBy},

@@ -133,7 +133,7 @@ MERGE INTO sys_user (id, username, password, full_name, dept_id, enabled, gender
 KEY(id) VALUES ('1', 'admin', '$2a$10$HXeismr4knXJBqGqc06BXuHcDBybErAcJfLRkRoRd79XHOSz5Lkcq', '系统管理员', 'org-root', TRUE, 0, '13800000000', 'admin@valcub.com', 'system', CURRENT_TIMESTAMP(3), '0.0.0.0');
 
 MERGE INTO sys_access_group (id, kind, code, name, create_by, create_time, create_ip)
-KEY(id) VALUES ('role-admin', 'ROLE', 'ADMIN', '系统管理员', 'system', CURRENT_TIMESTAMP(3), '0.0.0.0');
+KEY(id) VALUES ('role-admin', 'ROLE', 'SYSTEM_ADMINISTRATOR', '系统管理员', 'system', CURRENT_TIMESTAMP(3), '0.0.0.0');
 
 MERGE INTO sys_group_member (group_id, user_id, create_by, create_time, create_ip)
 KEY(group_id, user_id) VALUES ('role-admin', '1', 'system', CURRENT_TIMESTAMP(3), '0.0.0.0');
@@ -218,3 +218,24 @@ MERGE INTO sys_group_menu (group_id, menu_id, create_by, create_time, create_ip)
 ('role-admin', 'system-positions-create', 'system', CURRENT_TIMESTAMP(3), '0.0.0.0'),
 ('role-admin', 'system-positions-update', 'system', CURRENT_TIMESTAMP(3), '0.0.0.0'),
 ('role-admin', 'system-positions-delete', 'system', CURRENT_TIMESTAMP(3), '0.0.0.0');
+
+CREATE TABLE IF NOT EXISTS sys_dictionary (
+    dict_code VARCHAR(64) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    value_type VARCHAR(16) NOT NULL CHECK (value_type IN ('string', 'integer', 'boolean')),
+    system_defined BOOLEAN NOT NULL DEFAULT FALSE,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    revision BIGINT NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS sys_dictionary_item (
+    id VARCHAR(64) PRIMARY KEY,
+    dict_code VARCHAR(64) NOT NULL REFERENCES sys_dictionary(dict_code),
+    value_text VARCHAR(128) NOT NULL,
+    label VARCHAR(100) NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    revision BIGINT NOT NULL DEFAULT 0,
+    UNIQUE (dict_code, value_text)
+);
+CREATE TABLE IF NOT EXISTS sys_management_migration (name VARCHAR(64) PRIMARY KEY);

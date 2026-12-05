@@ -60,3 +60,7 @@ cp .env.example .env
 ```bash
 npx skills add iamgusdev/vaxt-skills
 ```
+
+### 字典管理
+
+在已有系统管理库中依次执行 [MySQL 建表脚本](sql/dictionaries/schema.mysql.sql) 和 [初始化脚本](sql/dictionaries/seed.sql)。初始化创建四种系统字典和「系统管理 → 字典管理」菜单，为系统管理员角色（`SYSTEM_ADMINISTRATOR`）分配查询、新增、维护权限。重复执行会保留已修改的标签、排序和后续授权。其他角色和岗位可通过原有菜单授权流程分配。重新登录后可看到新入口。

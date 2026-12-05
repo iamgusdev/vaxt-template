@@ -1,10 +1,12 @@
 package com.valcub.modules.user.commands;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.valcub.modules.user.domain.SysUser;
 import com.valcub.modules.user.domain.UserError;
 import com.valcub.modules.user.repository.UserRepository;
 import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
+import com.valcub.shared.port.DictionaryReadPort;
 import com.valcub.shared.port.OrganizationReadPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.CurrentUser;
@@ -34,6 +36,7 @@ public class CreateUser {
             @NotBlank @Size(max = 100) String fullName,
             @NotBlank @Size(max = 64) String organizationId,
             boolean enabled,
+            JsonNode gender,
             @Size(max = 20) String mobile,
             @Email @Size(max = 100) String email,
             @NotBlank @Size(max = 72) String password
@@ -46,6 +49,7 @@ public class CreateUser {
     private final UserRepository userRepository;
     private final OrganizationReadPort organizationReadPort;
     private final AccessRevisionPort accessRevisionPort;
+    private final DictionaryReadPort dictionaries;
 
     public CreateUser(
             IdGenerator idGenerator,
@@ -53,7 +57,8 @@ public class CreateUser {
             PasswordEncoder passwordEncoder,
             UserRepository userRepository,
             OrganizationReadPort organizationReadPort,
-            AccessRevisionPort accessRevisionPort
+            AccessRevisionPort accessRevisionPort,
+            DictionaryReadPort dictionaries
     ) {
         this.idGenerator = idGenerator;
         this.clockProvider = clockProvider;
@@ -61,6 +66,7 @@ public class CreateUser {
         this.userRepository = userRepository;
         this.organizationReadPort = organizationReadPort;
         this.accessRevisionPort = accessRevisionPort;
+        this.dictionaries = dictionaries;
     }
 
     @PostMapping("/users")
@@ -89,6 +95,10 @@ public class CreateUser {
             return ApiResponse.fail(UserError.ORGANIZATION_DISABLED_OR_MISSING);
         }
 
+        var gender = UserGender.resolve(request.gender(), null, dictionaries);
+        if (gender.isEmpty()) {
+            return ApiResponse.fail(UserError.GENDER_INVALID);
+        }
         String id = String.valueOf(idGenerator.nextId());
         String encodedPassword = passwordEncoder.encode(request.password());
         SysUser created = new SysUser(
@@ -98,7 +108,7 @@ public class CreateUser {
                 request.fullName().trim(),
                 organizationId,
                 request.enabled(),
-                0,
+                gender.getAsInt(),
                 normalizeOptional(request.mobile()),
                 normalizeOptional(request.email()),
                 ActorId.resolve(actor),

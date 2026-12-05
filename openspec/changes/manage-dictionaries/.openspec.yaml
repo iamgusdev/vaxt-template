@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-05
+goal: 独立维护字典类型和字典项，为现有系统页面和 Dataset 提供类型稳定的字典读写契约

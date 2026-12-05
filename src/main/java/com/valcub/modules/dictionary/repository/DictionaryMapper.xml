@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.valcub.modules.dictionary.repository.DictionaryMapper">
+
+    <sql id="typeColumns">
+        dict_code AS code, name, value_type, system_defined, enabled, revision
+    </sql>
+
+    <select id="listTypes" resultType="com.valcub.modules.dictionary.domain.DictionaryType">
+        SELECT <include refid="typeColumns"/> FROM sys_dictionary ORDER BY dict_code
+    </select>
+
+    <select id="getType" resultType="com.valcub.modules.dictionary.domain.DictionaryType">
+        SELECT <include refid="typeColumns"/> FROM sys_dictionary WHERE dict_code = #{code}
+    </select>
+
+    <select id="lockType" resultType="com.valcub.modules.dictionary.domain.DictionaryType">
+        SELECT <include refid="typeColumns"/> FROM sys_dictionary WHERE dict_code = #{code} FOR UPDATE
+    </select>
+
+    <select id="listItems" resultType="com.valcub.modules.dictionary.repository.DictionaryMapper$StoredItem">
+        SELECT i.id, i.dict_code AS code, d.value_type, i.value_text, i.label,
+               i.sort_order, i.enabled, d.enabled AS type_enabled, i.revision
+        FROM sys_dictionary_item i JOIN sys_dictionary d ON d.dict_code = i.dict_code
+        WHERE i.dict_code IN
+        <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
+        ORDER BY i.dict_code, i.sort_order, i.id
+    </select>
+
+    <select id="bindable" resultType="com.valcub.shared.port.DictionaryReadPort$Binding">
+        SELECT dict_code AS code, name, value_type FROM sys_dictionary
+        WHERE enabled = TRUE AND value_type = #{valueType} AND dict_code IN
+        <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
+        ORDER BY dict_code
+    </select>
+
+    <select id="activeValue" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM sys_dictionary_item i JOIN sys_dictionary d ON i.dict_code = d.dict_code
+                       WHERE i.dict_code = #{code} AND i.value_text = #{value}
+                         AND d.enabled = TRUE AND i.enabled = TRUE)
+    </select>
+
+    <insert id="createType">
+        INSERT INTO sys_dictionary (dict_code, name, value_type, system_defined, enabled, revision)
+        VALUES (#{code}, #{name}, #{valueType}, FALSE, TRUE, 0)
+    </insert>
+
+    <update id="updateType">
+        UPDATE sys_dictionary SET name = #{name}, enabled = #{enabled}, revision = revision + 1
+        WHERE dict_code = #{code} AND revision = #{revision}
+    </update>
+
+    <insert id="createItem">
+        INSERT INTO sys_dictionary_item (id, dict_code, value_text, label, sort_order, enabled, revision)
+        VALUES (#{id}, #{code}, #{value}, #{label}, #{sortOrder}, TRUE, 0)
+    </insert>
+
+    <update id="updateItem">
+        UPDATE sys_dictionary_item
+        SET label = #{label}, sort_order = #{sortOrder}, enabled = #{enabled}, revision = revision + 1
+        WHERE dict_code = #{code} AND id = #{id} AND revision = #{revision}
+    </update>
+</mapper>
