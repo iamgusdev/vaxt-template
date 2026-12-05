@@ -4,7 +4,7 @@
 
 # Vaxt Template
 
-A standardized **Java 21 + Spring Boot 3.4.3** business application template built on `com.valcub:vaxt:1.0.0`, following **Functional Domain Modeling (Functional DDD)** and **Vertical Slice Architecture (VSA)** with **Zero Lombok**.
+A standardized **Java 21 + Spring Boot 3.4.3** business application template built on `com.valcub:vaxt:1.0.1`, following **Functional Domain Modeling (Functional DDD)** and **Vertical Slice Architecture (VSA)** with **Zero Lombok**.
 
 ## Quick Start
 

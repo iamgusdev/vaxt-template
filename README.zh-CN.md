@@ -4,7 +4,7 @@
 
 # Vaxt Template
 
-基于 `com.valcub:vaxt:1.0.0` 构建的 **Java 21 + Spring Boot 3.4.3** 标准化业务工程模板，遵循 **函数式领域建模（Functional DDD）** 与 **垂直切片架构（Vertical Slice Architecture）**，全工程 **零 Lombok**。
+基于 `com.valcub:vaxt:1.0.1` 构建的 **Java 21 + Spring Boot 3.4.3** 标准化业务工程模板，遵循 **函数式领域建模（Functional DDD）** 与 **垂直切片架构（Vertical Slice Architecture）**，全工程 **零 Lombok**。
 
 ## 快速开始
 
