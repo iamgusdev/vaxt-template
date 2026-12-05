@@ -244,3 +244,20 @@ CREATE TABLE IF NOT EXISTS sys_dictionary_version (
     id INT NOT NULL PRIMARY KEY,
     revision CHAR(36) NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS sys_dictionary_folder (
+    id VARCHAR(64) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    sort_order INT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sys_dictionary_placement (
+    dict_code VARCHAR(64) PRIMARY KEY REFERENCES sys_dictionary(dict_code) ON DELETE CASCADE,
+    folder_id VARCHAR(64) REFERENCES sys_dictionary_folder(id),
+    sort_order INT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sys_dictionary_tree_version (
+    id INT PRIMARY KEY,
+    revision CHAR(36) NOT NULL
+);

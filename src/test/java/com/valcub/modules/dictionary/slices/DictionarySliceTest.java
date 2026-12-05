@@ -270,6 +270,99 @@ class DictionarySliceTest {
         }
     }
 
+    @Test
+    void groupsDictionariesAndReusesFolderNamesWithinTheCreateTransaction() throws Exception {
+        String admin = token("dictionaries:query", "dictionaries:create");
+        String tree = CATALOG + "/tree";
+        assertForbidden(get(tree), token(), null);
+        assertSuccess(post(CATALOG), admin, Map.of("code", "tree.root", "name", "根字典", "valueType", "string"));
+        String revision = tree(admin).path("revision").asText();
+        assertFailure(post(CATALOG), admin, Map.of("code", "tree.invalid", "name", "无效字典", "valueType", "boolean",
+                "folderName", "回滚目录", "newItems", List.of(Map.of("value", "true", "label", "错误值"))),
+                "REQ_INVALID_PARAM");
+        var afterFailure = tree(admin);
+        assertThat(afterFailure.path("revision").asText()).isEqualTo(revision);
+        assertThat(found(afterFailure.path("folders"), "name", "回滚目录")).isNull();
+        assertThat(found(afterFailure.path("dictionaries"), "code", "tree.invalid")).isNull();
+
+        assertSuccess(post(CATALOG), admin, Map.of("code", "tree.alpha", "name", "甲字典", "valueType", "string",
+                "folderName", "采购"));
+        assertSuccess(post(CATALOG), admin, Map.of("code", "tree.beta", "name", "乙字典", "valueType", "string",
+                "folderName", " 采购 "));
+        var snapshot = tree(admin);
+        String folderId = found(snapshot.path("folders"), "name", "采购").path("id").asText();
+        var dictionaries = snapshot.path("dictionaries");
+        assertThat(found(dictionaries, "code", "tree.root").path("folderId").isNull()).isTrue();
+        assertThat(found(dictionaries, "code", "tree.alpha").path("folderId").asText()).isEqualTo(folderId);
+        assertThat(found(dictionaries, "code", "tree.beta").path("folderId").asText()).isEqualTo(folderId);
+        assertThat(found(dictionaries, "code", "sys.gender").path("folderId").isNull()).isTrue();
+    }
+
+    @Test
+    void ordersRootAndFolderChildrenWithVersionChecksAndDeletesOnlyEmptyFolders() throws Exception {
+        String admin = token("dictionaries:query", "dictionaries:create", "dictionaries:update", "dictionaries:delete");
+        String reader = token("dictionaries:query");
+        assertSuccess(post(CATALOG), admin, Map.of("code", "tree.move.one", "name", "甲", "valueType", "string",
+                "folderName", "排序采购"));
+        assertSuccess(post(CATALOG), admin, Map.of("code", "tree.move.two", "name", "乙", "valueType", "string",
+                "folderName", "排序库存"));
+        var original = tree(admin);
+        String source = found(original.path("folders"), "name", "排序采购").path("id").asText();
+        String destination = found(original.path("folders"), "name", "排序库存").path("id").asText();
+        String revision = original.path("revision").asText();
+        String order = CATALOG + "/tree/order";
+        String remove = CATALOG + "/folders/" + source;
+        var originalOptions = publicOptions.allOptions();
+        var wrongDepth = move(revision, "folder:" + source, destination, null);
+        assertFailure(put(order), admin, wrongDepth, "REQ_INVALID_PARAM");
+        assertFailure(delete(remove).param("revision", revision), admin, null, "BIZ_DICTIONARY_FOLDER_NOT_EMPTY");
+        var putBefore = move(revision, "dictionary:tree.move.one", destination, "dictionary:tree.move.two");
+        assertForbidden(put(order), reader, putBefore);
+        assertSuccess(put(order), admin, putBefore);
+        assertFailure(put(order), admin, putBefore, "BIZ_DICTIONARY_TREE_REVISION_CONFLICT");
+        var moved = tree(admin);
+        var one = found(moved.path("dictionaries"), "code", "tree.move.one");
+        var two = found(moved.path("dictionaries"), "code", "tree.move.two");
+        assertThat(one.path("folderId").asText()).isEqualTo(destination);
+        assertThat(one.path("sortOrder").asInt()).isLessThan(two.path("sortOrder").asInt());
+
+        revision = moved.path("revision").asText();
+        assertSuccess(put(order), admin, move(revision, "folder:" + destination, null, "folder:" + source));
+        var reordered = tree(admin);
+        assertThat(found(reordered.path("folders"), "id", destination).path("sortOrder").asInt())
+                .isLessThan(found(reordered.path("folders"), "id", source).path("sortOrder").asInt());
+
+        revision = reordered.path("revision").asText();
+        assertSuccess(put(order), admin, move(revision, "dictionary:tree.move.one", null, "folder:" + destination));
+        var root = tree(admin);
+        assertThat(found(root.path("dictionaries"), "code", "tree.move.one").path("folderId").isNull()).isTrue();
+        assertThat(found(root.path("folders"), "id", source)).isNotNull();
+        revision = root.path("revision").asText();
+        mvc.perform(delete(remove).param("revision", revision).header("Authorization", reader))
+                .andExpect(status().isForbidden());
+        assertSuccess(delete(remove).param("revision", revision), admin, null);
+        assertThat(found(tree(admin).path("folders"), "id", source)).isNull();
+        assertThat(publicOptions.allOptions()).isEqualTo(originalOptions);
+    }
+
+    private JsonNode tree(String user) throws Exception {
+        return response(get(CATALOG + "/tree"), user, null).path("data");
+    }
+
+    private JsonNode move(String revision, String nodeKey, String parentId, String beforeKey) {
+        return json.createObjectNode().put("revision", revision).put("nodeKey", nodeKey)
+                .put("parentId", parentId).put("beforeKey", beforeKey);
+    }
+
+    private static JsonNode found(JsonNode rows, String field, String value) {
+        for (var row : rows) {
+            if (value.equals(row.path(field).asText())) {
+                return row;
+            }
+        }
+        return null;
+    }
+
     private long typeRevision(String code, String user) throws Exception {
         for (var row : response(get(CATALOG), user, null).path("data")) {
             if (code.equals(row.path("code").asText())) {

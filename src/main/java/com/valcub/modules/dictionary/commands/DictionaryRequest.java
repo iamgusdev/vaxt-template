@@ -55,6 +55,11 @@ record DictionaryRequest(JsonNode body) {
         return text;
     }
 
+    String nullableText(String field, int maxLength) {
+        JsonNode node = body.path(field);
+        return node.isMissingNode() || node.isNull() ? null : text(field, maxLength);
+    }
+
     boolean enabled() {
         JsonNode node = body.path("enabled");
         if (!node.isBoolean()) {

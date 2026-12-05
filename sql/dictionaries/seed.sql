@@ -3,6 +3,9 @@ BEGIN;
 INSERT INTO sys_dictionary_version (id, revision)
 SELECT 1, UUID() WHERE NOT EXISTS (SELECT 1 FROM sys_dictionary_version WHERE id = 1);
 
+INSERT INTO sys_dictionary_tree_version (id, revision)
+SELECT 1, UUID() WHERE NOT EXISTS (SELECT 1 FROM sys_dictionary_tree_version WHERE id = 1);
+
 -- Existing labels, ordering and revisions belong to the administrator.
 INSERT INTO sys_dictionary (dict_code, name, value_type, system_defined)
 SELECT s.code, s.name, s.value_type, TRUE FROM (

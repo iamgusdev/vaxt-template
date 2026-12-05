@@ -25,3 +25,22 @@ CREATE TABLE IF NOT EXISTS sys_dictionary_version (
     id INT NOT NULL PRIMARY KEY,
     revision CHAR(36) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=ascii;
+
+CREATE TABLE IF NOT EXISTS sys_dictionary_folder (
+    id VARCHAR(64) PRIMARY KEY,
+    name VARCHAR(100) COLLATE utf8mb4_bin NOT NULL UNIQUE,
+    sort_order INT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS sys_dictionary_placement (
+    dict_code VARCHAR(64) COLLATE utf8mb4_bin PRIMARY KEY,
+    folder_id VARCHAR(64),
+    sort_order INT NOT NULL,
+    FOREIGN KEY (dict_code) REFERENCES sys_dictionary(dict_code) ON DELETE CASCADE,
+    FOREIGN KEY (folder_id) REFERENCES sys_dictionary_folder(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS sys_dictionary_tree_version (
+    id INT PRIMARY KEY,
+    revision CHAR(36) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=ascii;

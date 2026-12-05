@@ -31,17 +31,19 @@ public class ManageDictionaries {
     private static final long MAX_SAFE_INTEGER = (1L << 53) - 1;
     private final DictionaryMapper mapper;
     private final IdGenerator ids;
+    private final OrganizeDictionaries tree;
 
-    public ManageDictionaries(DictionaryMapper mapper, IdGenerator ids) {
+    public ManageDictionaries(DictionaryMapper mapper, IdGenerator ids, OrganizeDictionaries tree) {
         this.mapper = mapper;
         this.ids = ids;
+        this.tree = tree;
     }
 
     @PostMapping("/dictionaries")
     @PreAuthorize("hasAuthority('dictionaries:create')")
     @Transactional
     public ApiResponse<Void> createType(@RequestBody JsonNode body) {
-        var request = DictionaryRequest.read(body, "code", "name", "valueType", "newItems");
+        var request = DictionaryRequest.read(body, "code", "name", "valueType", "newItems", "folderName");
         String code = request.text("code", 64);
         if (!CODE.matcher(code).matches() || code.toLowerCase(Locale.ROOT).startsWith("sys.")) {
             throw DictionaryRequest.invalid("code 须以字母开头，由字母、数字、点、下划线或连字符组成；sys. 为保留前缀");
@@ -52,6 +54,8 @@ public class ManageDictionaries {
         }
         var dictionary = new DictionaryType(code, request.text("name", 100), type, false, true, nextRevision(0));
         var newItems = newItems(request);
+        String folderName = request.nullableText("folderName", 100);
+        tree.lock();
         try {
             mapper.createType(dictionary);
         } catch (DuplicateKeyException ex) {
@@ -60,6 +64,7 @@ public class ManageDictionaries {
         for (var item : newItems) {
             insertItem(dictionary, true, item);
         }
+        tree.placeNew(code, folderName);
         advanceCatalogVersion();
         return ApiResponse.ok();
     }
@@ -109,6 +114,7 @@ public class ManageDictionaries {
     @PreAuthorize("hasAuthority('dictionaries:delete')")
     @Transactional
     public ApiResponse<Void> deleteType(@PathVariable String code, @RequestParam long revision) {
+        tree.lock();
         var type = requireType(code);
         if (type.systemDefined()) {
             throw new BizException("BIZ_DICTIONARY_PROTECTED", "系统字典不能删除");
@@ -118,6 +124,7 @@ public class ManageDictionaries {
         }
         mapper.deleteItems(code);
         checkRevision(mapper.deleteType(code, revision));
+        tree.advanceRevision();
         advanceCatalogVersion();
         return ApiResponse.ok();
     }

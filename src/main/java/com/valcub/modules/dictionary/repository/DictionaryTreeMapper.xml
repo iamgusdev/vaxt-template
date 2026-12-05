@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.valcub.modules.dictionary.repository.DictionaryTreeMapper">
+    <select id="revision" resultType="string">
+        SELECT revision FROM sys_dictionary_tree_version WHERE id = 1
+    </select>
+
+    <select id="lockRevision" resultType="string">
+        SELECT revision FROM sys_dictionary_tree_version WHERE id = 1 FOR UPDATE
+    </select>
+
+    <update id="advanceRevision">
+        UPDATE sys_dictionary_tree_version SET revision = #{revision} WHERE id = 1
+    </update>
+
+    <select id="folders" resultType="com.valcub.modules.dictionary.repository.DictionaryTreeMapper$Folder">
+        SELECT id, name, sort_order FROM sys_dictionary_folder ORDER BY sort_order, name, id
+    </select>
+
+    <select id="dictionaries" resultType="com.valcub.modules.dictionary.repository.DictionaryTreeMapper$PlacedDictionary">
+        SELECT d.dict_code AS code, d.name, d.value_type, d.system_defined, d.enabled, d.revision,
+               p.folder_id, COALESCE(p.sort_order, 0) AS sort_order
+        FROM sys_dictionary d LEFT JOIN sys_dictionary_placement p ON p.dict_code = d.dict_code
+        ORDER BY sort_order, d.dict_code
+    </select>
+
+    <insert id="createFolder">
+        INSERT INTO sys_dictionary_folder (id, name, sort_order) VALUES (#{id}, #{name}, #{sortOrder})
+    </insert>
+
+    <update id="reorderFolder">
+        UPDATE sys_dictionary_folder SET sort_order = #{sortOrder} WHERE id = #{id}
+    </update>
+
+    <insert id="placeDictionary">
+        INSERT INTO sys_dictionary_placement (dict_code, folder_id, sort_order) VALUES (#{code}, #{folderId}, #{sortOrder})
+        ON DUPLICATE KEY UPDATE folder_id = #{folderId}, sort_order = #{sortOrder}
+    </insert>
+
+    <delete id="deleteFolder">
+        DELETE FROM sys_dictionary_folder WHERE id = #{id}
+    </delete>
+</mapper>
