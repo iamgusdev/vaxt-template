@@ -5,11 +5,12 @@ import com.valcub.shared.port.MenuReadPort.MenuSummary;
 import com.valcub.shared.port.OrganizationReadPort;
 import com.valcub.shared.port.OrganizationReadPort.OrganizationSummary;
 import com.valcub.shared.port.UserReadPort;
-import com.valcub.shared.port.UserReadPort.UserSummary;
+import com.valcub.shared.port.UserReadPort.UserIdentity;
 import com.valcub.vaxt.model.ApiResponse;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -37,20 +38,20 @@ public class ListPositionOptions {
 
     @GetMapping("/users/query")
     @PreAuthorize("hasAuthority('positions:query')")
-    public ApiResponse<List<UserSummary>> userOptionsForQuery() {
-        return ApiResponse.ok(userReadPort.listAllUsers());
+    public ApiResponse<List<UserIdentity>> userOptionsForQuery(@RequestParam(required = false) String q) {
+        return ApiResponse.ok(userReadPort.findUsersByIdentity(q));
     }
 
     @GetMapping("/users/create")
     @PreAuthorize("hasAuthority('positions:create')")
-    public ApiResponse<List<UserSummary>> userOptionsForCreate() {
-        return ApiResponse.ok(userReadPort.listAllUsers());
+    public ApiResponse<List<UserIdentity>> userOptionsForCreate(@RequestParam(required = false) String q) {
+        return ApiResponse.ok(userReadPort.findUsersByIdentity(q));
     }
 
     @GetMapping("/users/update")
     @PreAuthorize("hasAuthority('positions:update')")
-    public ApiResponse<List<UserSummary>> userOptionsForUpdate() {
-        return ApiResponse.ok(userReadPort.listAllUsers());
+    public ApiResponse<List<UserIdentity>> userOptionsForUpdate(@RequestParam(required = false) String q) {
+        return ApiResponse.ok(userReadPort.findUsersByIdentity(q));
     }
 
     @GetMapping("/menus/query")

@@ -49,6 +49,22 @@
         )
     </select>
 
+    <select id="selectUsersByIdentity" resultType="com.valcub.shared.port.UserReadPort$UserIdentity">
+        SELECT id, username, full_name AS fullName
+        FROM sys_user
+        WHERE LOWER(username) = LOWER(#{q}) OR full_name = #{q}
+        ORDER BY username, id
+    </select>
+
+    <select id="selectUserIdentitiesByIds" resultType="com.valcub.shared.port.UserReadPort$UserIdentity">
+        SELECT id, username, full_name AS fullName
+        FROM sys_user WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY username, id
+    </select>
+
     <select id="selectAllUsers" resultType="com.valcub.shared.port.UserReadPort$UserSummary">
         SELECT id, username, full_name AS fullName, dept_id AS organizationId,
                enabled, mobile_number AS mobile, email

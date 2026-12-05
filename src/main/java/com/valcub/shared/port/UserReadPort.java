@@ -19,6 +19,12 @@ public interface UserReadPort {
     ) {
     }
 
+    record UserIdentity(String id, String username, String fullName) {}
+
+    List<UserIdentity> findUsersByIdentity(String query);
+
+    List<UserIdentity> findUserIdentitiesByIds(Set<String> userIds);
+
     boolean existsAllUsers(Set<String> userIds);
 
     List<UserSummary> listAllUsers();

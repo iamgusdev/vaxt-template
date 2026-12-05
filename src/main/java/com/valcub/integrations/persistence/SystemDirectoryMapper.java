@@ -2,6 +2,7 @@ package com.valcub.integrations.persistence;
 
 import com.valcub.shared.port.MenuReadPort.MenuSummary;
 import com.valcub.shared.port.OrganizationReadPort.OrganizationSummary;
+import com.valcub.shared.port.UserReadPort.UserIdentity;
 import com.valcub.shared.port.UserReadPort.UserSummary;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -48,6 +49,10 @@ public interface SystemDirectoryMapper {
     List<String> selectRoleCodesByUserId(@Param("userId") String userId);
 
     List<UserSummary> selectAllUsers();
+
+    List<UserIdentity> selectUsersByIdentity(@Param("q") String query);
+
+    List<UserIdentity> selectUserIdentitiesByIds(@Param("ids") Collection<String> userIds);
 
     List<MenuSummary> selectAllMenus();
 

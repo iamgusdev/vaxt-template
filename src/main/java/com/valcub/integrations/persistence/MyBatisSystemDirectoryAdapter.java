@@ -177,6 +177,22 @@ public class MyBatisSystemDirectoryAdapter
     }
 
     @Override
+    public List<UserIdentity> findUsersByIdentity(String query) {
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        String normalized = query.strip();
+        return mapper.selectUsersByIdentity(normalized).stream()
+                .filter(user -> normalized.equalsIgnoreCase(user.username()) || normalized.equals(user.fullName()))
+                .toList();
+    }
+
+    @Override
+    public List<UserIdentity> findUserIdentitiesByIds(Set<String> userIds) {
+        return userIds.isEmpty() ? List.of() : mapper.selectUserIdentitiesByIds(userIds);
+    }
+
+    @Override
     public List<UserSummary> listAllUsers() {
         return mapper.selectAllUsers();
     }

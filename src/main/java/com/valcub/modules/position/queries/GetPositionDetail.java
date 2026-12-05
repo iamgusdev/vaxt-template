@@ -6,6 +6,8 @@ import com.valcub.modules.position.domain.model.PositionGroup;
 import com.valcub.modules.position.domain.model.PositionMember;
 import com.valcub.modules.position.repository.PositionRepository;
 import com.valcub.shared.port.AccessRevisionPort;
+import com.valcub.shared.port.UserReadPort;
+import com.valcub.shared.port.UserReadPort.UserIdentity;
 import com.valcub.vaxt.model.ApiResponse;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Vertical slice for fetching position details ({@code GET /positions/{id}}).
@@ -26,6 +29,7 @@ public class GetPositionDetail {
             Set<String> menuIds,
             Set<String> organizationIds,
             List<PositionMember> members,
+            List<UserIdentity> memberUsers,
             long revision
     ) {
     }
@@ -33,9 +37,13 @@ public class GetPositionDetail {
     private final PositionRepository positionRepository;
     private final AccessRevisionPort accessRevisionPort;
 
-    public GetPositionDetail(PositionRepository positionRepository, AccessRevisionPort accessRevisionPort) {
+    private final UserReadPort userReadPort;
+
+    public GetPositionDetail(PositionRepository positionRepository, AccessRevisionPort accessRevisionPort,
+                             UserReadPort userReadPort) {
         this.positionRepository = positionRepository;
         this.accessRevisionPort = accessRevisionPort;
+        this.userReadPort = userReadPort;
     }
 
     @GetMapping("/positions/{id}")
@@ -46,12 +54,14 @@ public class GetPositionDetail {
                 .orElseGet(() -> ApiResponse.fail(PositionError.NOT_FOUND));
     }
 
-    private static Response toResponse(PositionDetail detail, long revision) {
+    private Response toResponse(PositionDetail detail, long revision) {
+        var memberIds = detail.members().stream().map(PositionMember::userId).collect(Collectors.toSet());
         return new Response(
                 detail.group(),
                 detail.menuIds(),
                 detail.organizationIds(),
                 detail.members(),
+                userReadPort.findUserIdentitiesByIds(memberIds),
                 revision
         );
     }

@@ -9,8 +9,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
 import java.util.Set;
@@ -33,6 +35,46 @@ class PositionSliceTest {
     @Autowired
     ObjectMapper objectMapper;
 
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Test
+    @Transactional
+    void remoteUserOptionsMatchWholeIdentityAndRespectActionPermissions() throws Exception {
+        jdbc.update("""
+                INSERT INTO sys_user
+                    (id, username, password, full_name, dept_id, enabled, create_by, create_time, create_ip)
+                SELECT 'position-search-user', 'second-admin', password, full_name, dept_id,
+                       enabled, create_by, create_time, create_ip
+                FROM sys_user WHERE id = '1'
+                """);
+
+        String auth = "Bearer " + tokenProvider.createToken(
+                new CurrentUser(1L, "admin", Set.of("positions:create"), Map.of())
+        );
+        String path = "/positions/options/users/create";
+        mockMvc.perform(get(path).header("Authorization", auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+        for (String term : new String[]{" ", "ad", "系统管理", "%", "_"}) {
+            mockMvc.perform(get(path).header("Authorization", auth).param("q", term))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data").isEmpty());
+        }
+        mockMvc.perform(get(path).header("Authorization", auth).param("q", " ADMIN "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].username").value("admin"))
+                .andExpect(jsonPath("$.data[0].fullName").value("系统管理员"))
+                .andExpect(jsonPath("$.data[0].mobile").doesNotExist());
+        mockMvc.perform(get(path).header("Authorization", auth).param("q", "系统管理员"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[1].username").value("second-admin"));
+        mockMvc.perform(get("/positions/options/users/update").header("Authorization", auth).param("q", "admin"))
+                .andExpect(status().isForbidden());
+    }
+
     @Test
     void positionLifecycleTreeAndOptionsWorkEndToEnd() throws Exception {
         String token = tokenProvider.createToken(
@@ -40,6 +82,7 @@ class PositionSliceTest {
         );
 
         mockMvc.perform(get("/positions/options/users/query")
+                        .param("q", "admin")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
@@ -107,6 +150,10 @@ class PositionSliceTest {
                 .andExpect(jsonPath("$.data.organizationIds[0]").value("org-root"))
                 .andExpect(jsonPath("$.data.members[0].userId").value("1"))
                 .andExpect(jsonPath("$.data.members[0].organizationIds").isEmpty())
+                .andExpect(jsonPath("$.data.memberUsers.length()").value(1))
+                .andExpect(jsonPath("$.data.memberUsers[0].id").value("1"))
+                .andExpect(jsonPath("$.data.memberUsers[0].username").value("admin"))
+                .andExpect(jsonPath("$.data.memberUsers[0].fullName").value("系统管理员"))
                 .andReturn();
 
         JsonNode detailJson = objectMapper.readTree(detailRes.getResponse().getContentAsString());
