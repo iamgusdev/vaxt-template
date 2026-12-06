@@ -44,3 +44,7 @@ CREATE TABLE IF NOT EXISTS sys_dictionary_tree_version (
     id INT PRIMARY KEY,
     revision CHAR(36) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=ascii;
+
+CREATE TABLE IF NOT EXISTS sys_management_migration (
+    name VARCHAR(64) PRIMARY KEY
+) ENGINE=InnoDB;

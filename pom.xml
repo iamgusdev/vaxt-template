@@ -96,10 +96,35 @@
 			<testResource>
 				<directory>sql/dictionaries</directory>
 				<targetPath>dictionary-install</targetPath>
-				<includes><include>seed.sql</include></includes>
+				<includes>
+					<include>schema.mysql.sql</include>
+					<include>seed.sql</include>
+				</includes>
 			</testResource>
 		</testResources>
 		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-enforcer-plugin</artifactId>
+				<version>3.6.2</version>
+				<executions>
+					<execution>
+						<id>ban-lombok</id>
+						<goals>
+							<goal>enforce</goal>
+						</goals>
+						<configuration>
+							<rules>
+								<bannedDependencies>
+									<excludes>
+										<exclude>org.projectlombok:lombok</exclude>
+									</excludes>
+								</bannedDependencies>
+							</rules>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-dependency-plugin</artifactId>

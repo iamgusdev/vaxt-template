@@ -1,0 +1,21 @@
+name: Repository policy
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  tracked-local-configuration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check for tracked local environment configuration
+        run: |
+          tracked_env=$(git ls-files -- .env)
+          if [ -n "$tracked_env" ]; then
+            echo "::error file=.env::Remove .env from Git and keep local settings untracked."
+            exit 1
+          fi

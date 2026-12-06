@@ -5,17 +5,37 @@ import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition;
+import com.valcub.VaxtTemplateApplication;
 import com.valcub.vaxt.model.ApiResponse;
+import org.junit.jupiter.api.Test;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.io.IOException;
+import java.net.URISyntaxException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * ArchUnit architecture guard enforcing Functional DDD &amp; Vertical Slice boundaries.
  */
 @AnalyzeClasses(packages = "com.valcub", importOptions = ImportOption.DoNotIncludeTests.class)
 public class ArchitectureGuardTest {
+
+    @Test
+    void applicationClasspathMustNotContainSqlScripts() throws IOException, URISyntaxException {
+        Path root = Path.of(VaxtTemplateApplication.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        try (var files = Files.walk(root)) {
+            assertEquals(List.of(), files.filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().endsWith(".sql"))
+                    .map(root::relativize)
+                    .toList(), "Keep database installation scripts under sql/");
+        }
+    }
 
     @ArchTest
     static final ArchRule domainMustNotDependOnSpringOrInfrastructure =
