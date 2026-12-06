@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.valcub.modules.user.domain.SysUser;
 import com.valcub.modules.user.domain.UserError;
 import com.valcub.modules.user.repository.UserRepository;
-import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.shared.port.DictionaryReadPort;
 import com.valcub.shared.port.OrganizationReadPort;
@@ -23,6 +22,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Objects;
 
 /**
  * Vertical slice for updating a system user's profile ({@code POST /users/{id}?revision=...}).
@@ -101,11 +102,14 @@ public class UpdateUser {
                 current.createBy(),
                 current.createTime(),
                 current.createIp(),
-                ActorId.resolve(actor),
+                actor.userId(),
                 clockProvider.now(),
                 ctx.clientIp()
         );
         userRepository.updateProfile(updated);
+        if (!Objects.equals(current.organizationId(), organizationId)) {
+            accessRevisionPort.revokeUserSessions(id);
+        }
         return ApiResponse.ok(id);
     }
 

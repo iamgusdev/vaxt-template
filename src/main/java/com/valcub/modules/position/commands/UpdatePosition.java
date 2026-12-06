@@ -5,7 +5,6 @@ import com.valcub.modules.position.domain.model.PositionDetail;
 import com.valcub.modules.position.domain.model.PositionMember;
 import com.valcub.modules.position.domain.rule.PositionDecider;
 import com.valcub.modules.position.repository.PositionRepository;
-import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.shared.port.MenuReadPort;
 import com.valcub.shared.port.OrganizationReadPort;
@@ -131,7 +130,7 @@ public class UpdatePosition {
                             if (!accessRevisionPort.verifyAndBumpRevision(revision)) {
                                 return ApiResponse.fail(PositionError.REVISION_CONFLICT);
                             }
-                            String actorId = ActorId.resolve(user);
+                            String actorId = user.userId();
                             String clientIp = ctx != null && ctx.clientIp() != null ? ctx.clientIp() : "0.0.0.0";
                             try {
                                 if (!positionRepository.saveUpdate(outcome.newState(), actorId, now, clientIp)) {

@@ -39,7 +39,7 @@ class UserSliceTest {
     @Transactional
     void genderPreservesTypesAndSupportsOlderClients() throws Exception {
         String bearer = "Bearer " + tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("users:create", "users:update", "users:query"), Map.of()));
+                new CurrentUser("1", "admin", Set.of("users:create", "users:update", "users:query"), Map.of()));
         ObjectNode create = objectMapper.createObjectNode()
                 .put("username", "gender_contract").put("fullName", "性别验收")
                 .put("organizationId", "org-root").put("enabled", true).put("password", "Password@123");
@@ -75,7 +75,7 @@ class UserSliceTest {
     @Test
     void userLifecycleSlicesWorkEndToEnd() throws Exception {
         String token = tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("users:query", "users:create", "users:update", "users:delete"), Map.of())
+                new CurrentUser("1", "admin", Set.of("users:query", "users:create", "users:update", "users:delete"), Map.of())
         );
 
         // 1. Organization tree & options

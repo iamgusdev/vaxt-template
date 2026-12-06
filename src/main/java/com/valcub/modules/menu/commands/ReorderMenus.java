@@ -3,7 +3,6 @@ package com.valcub.modules.menu.commands;
 import com.valcub.modules.menu.domain.error.MenuError;
 import com.valcub.modules.menu.domain.rule.MenuDecider;
 import com.valcub.modules.menu.repository.MenuRepository;
-import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.CurrentUser;
@@ -77,7 +76,7 @@ public class ReorderMenus {
                             }
                             menuRepository.updateSortOrders(
                                     request.ids(),
-                                    ActorId.resolve(user),
+                                    user.userId(),
                                     now,
                                     ctx.clientIp()
                             );

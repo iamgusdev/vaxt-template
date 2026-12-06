@@ -19,7 +19,8 @@ public interface MenuReadPort {
             boolean visible,
             boolean cacheable,
             String icon,
-            boolean openInNewTab
+            boolean openInNewTab,
+            String dataPageId
     ) {
     }
 

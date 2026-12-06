@@ -7,6 +7,8 @@ import java.util.Collection;
  */
 public interface AccessRevisionPort {
 
+    String SESSION_VERSION_KEY = "sessionVersion";
+
     long currentRevision();
 
     long lockRevision();

@@ -4,7 +4,6 @@ import com.valcub.modules.role.domain.error.RoleError;
 import com.valcub.modules.role.domain.model.RoleMember;
 import com.valcub.modules.role.domain.rule.RoleDecider;
 import com.valcub.modules.role.repository.RoleRepository;
-import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.shared.port.MenuReadPort;
 import com.valcub.shared.port.OrganizationReadPort;
@@ -113,7 +112,7 @@ public class CreateRole {
                 )
                 .fold(
                         outcome -> {
-                            String actorId = ActorId.resolve(user);
+                            String actorId = user.userId();
                             String clientIp = ctx != null && ctx.clientIp() != null ? ctx.clientIp() : "0.0.0.0";
                             try {
                                 roleRepository.saveNew(outcome.newState(), actorId, now, clientIp);

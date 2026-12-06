@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.valcub.integrations.persistence.DataPageMenuBindingMapper">
+
+    <select id="selectActiveByPageId" resultType="com.valcub.shared.port.DataPageMenuBindingPort$Binding" flushCache="true" useCache="false">
+        SELECT page_id AS pageId, menu_id AS menuId, menu_path AS menuPath,
+               active, revision, bound_by AS boundBy, bound_time AS boundTime
+        FROM sys_data_page_menu_binding
+        WHERE page_id = #{pageId} AND active = TRUE
+    </select>
+
+    <select id="selectAnyByPageId" resultType="com.valcub.shared.port.DataPageMenuBindingPort$Binding" flushCache="true" useCache="false">
+        SELECT page_id AS pageId, menu_id AS menuId, menu_path AS menuPath,
+               active, revision, bound_by AS boundBy, bound_time AS boundTime
+        FROM sys_data_page_menu_binding
+        WHERE page_id = #{pageId}
+    </select>
+
+    <select id="selectActiveByMenuId" resultType="com.valcub.shared.port.DataPageMenuBindingPort$Binding" flushCache="true" useCache="false">
+        SELECT page_id AS pageId, menu_id AS menuId, menu_path AS menuPath,
+               active, revision, bound_by AS boundBy, bound_time AS boundTime
+        FROM sys_data_page_menu_binding
+        WHERE menu_id = #{menuId} AND active = TRUE
+    </select>
+
+    <select id="selectActiveByPageIds" resultType="com.valcub.shared.port.DataPageMenuBindingPort$Binding" flushCache="true" useCache="false">
+        SELECT page_id AS pageId, menu_id AS menuId, menu_path AS menuPath,
+               active, revision, bound_by AS boundBy, bound_time AS boundTime
+        FROM sys_data_page_menu_binding
+        WHERE active = TRUE
+          AND page_id IN
+          <foreach collection="pageIds" item="pid" open="(" separator="," close=")">
+              #{pid}
+          </foreach>
+    </select>
+
+    <select id="selectAllActive" resultType="com.valcub.shared.port.DataPageMenuBindingPort$Binding" flushCache="true" useCache="false">
+        SELECT page_id AS pageId, menu_id AS menuId, menu_path AS menuPath,
+               active, revision, bound_by AS boundBy, bound_time AS boundTime
+        FROM sys_data_page_menu_binding
+        WHERE active = TRUE
+        ORDER BY bound_time DESC, page_id ASC
+    </select>
+
+    <select id="selectMenuIdByPath" resultType="string">
+        SELECT id FROM sys_menu WHERE path = #{path} LIMIT 1
+    </select>
+
+    <insert id="insertManagedMenu">
+        INSERT INTO sys_menu (
+            id, parent_id, name, kind, path, permission, sort_order, visible, cacheable, open_in_new_tab,
+            create_by, create_time, create_ip
+        ) VALUES (
+            #{id}, #{parentId}, #{name}, 'PAGE', #{path}, NULL, #{sortOrder}, TRUE, TRUE, FALSE,
+            #{actorId}, #{now}, #{clientIp}
+        )
+    </insert>
+
+    <insert id="upsertBinding">
+        INSERT INTO sys_data_page_menu_binding (
+            page_id, menu_id, menu_path, active, revision, bound_by, bound_time
+        ) VALUES (
+            #{pageId}, #{menuId}, #{menuPath}, TRUE, 1, #{actorId}, #{now}
+        )
+        ON DUPLICATE KEY UPDATE
+            menu_id = VALUES(menu_id),
+            menu_path = VALUES(menu_path),
+            active = TRUE,
+            revision = revision + 1,
+            bound_by = VALUES(bound_by),
+            bound_time = VALUES(bound_time)
+    </insert>
+
+    <update id="deactivateBinding">
+        UPDATE sys_data_page_menu_binding
+        SET active = FALSE,
+            revision = revision + 1
+        WHERE page_id = #{pageId}
+          AND menu_id = #{expectedMenuId}
+          AND revision = #{expectedRevision}
+          AND active = TRUE
+    </update>
+
+</mapper>

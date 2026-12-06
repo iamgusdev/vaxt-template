@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.valcub.integrations.persistence.ProductCategoryMapper">
+
+    <sql id="scopeFilter">
+        <where>
+            <if test="code != null and code != ''">
+                AND code LIKE CONCAT('%', #{code}, '%') ESCAPE '!'
+            </if>
+            <if test="name != null and name != ''">
+                AND name LIKE CONCAT('%', #{name}, '%') ESCAPE '!'
+            </if>
+            <choose>
+                <when test="scopeMode == 'ALL'">
+                </when>
+                <when test="scopeMode == 'SELF'">
+                    AND create_by = #{actorUserId}
+                </when>
+                <when test="scopeMode == 'SELF_ORG'">
+                    AND org_id = #{actorDeptId}
+                </when>
+                <when test="scopeMode == 'MENU_ORG_SCOPE' and orgIds != null and !orgIds.isEmpty()">
+                    AND org_id IN
+                    <foreach collection="orgIds" item="orgId" open="(" separator="," close=")">
+                        #{orgId}
+                    </foreach>
+                </when>
+                <otherwise>
+                    AND 1 = 0
+                </otherwise>
+            </choose>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultType="com.valcub.integrations.persistence.ProductCategoryMapper$Row">
+        SELECT id, code, name, sort_order AS sortOrder, enabled, org_id AS orgId,
+               workflow_status AS workflowStatus, workflow_instance_id AS workflowInstanceId,
+               revision, create_by AS createBy, create_time AS createTime,
+               update_by AS updateBy, update_time AS updateTime
+        FROM biz_product_category
+        <include refid="scopeFilter"/>
+        ORDER BY sort_order ASC, id ASC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(1)
+        FROM biz_product_category
+        <include refid="scopeFilter"/>
+    </select>
+
+    <select id="selectById" resultType="com.valcub.integrations.persistence.ProductCategoryMapper$Row">
+        SELECT id, code, name, sort_order AS sortOrder, enabled, org_id AS orgId,
+               workflow_status AS workflowStatus, workflow_instance_id AS workflowInstanceId,
+               revision, create_by AS createBy, create_time AS createTime,
+               update_by AS updateBy, update_time AS updateTime
+        FROM biz_product_category
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO biz_product_category (
+            id, code, name, sort_order, enabled, org_id, workflow_status, revision, create_by, create_time
+        ) VALUES (
+            #{id}, #{code}, #{name}, #{sortOrder}, #{enabled}, #{orgId}, 'DRAFT', 1, #{createBy}, #{createTime}
+        )
+    </insert>
+
+    <update id="updateByIdAndRevision">
+        UPDATE biz_product_category
+        SET code = #{code},
+            name = #{name},
+            sort_order = #{sortOrder},
+            enabled = #{enabled},
+            org_id = #{orgId},
+            revision = revision + 1,
+            update_by = #{updateBy},
+            update_time = #{updateTime}
+        WHERE id = #{id}
+          AND revision = #{expectedRevision}
+    </update>
+
+    <delete id="deleteByIdAndRevision">
+        DELETE FROM biz_product_category
+        WHERE id = #{id}
+          AND revision = #{expectedRevision}
+    </delete>
+
+    <update id="updateWorkflowState">
+        UPDATE biz_product_category
+        SET workflow_status = #{workflowStatus},
+            workflow_instance_id = #{workflowInstanceId},
+            revision = revision + 1
+        WHERE id = #{id}
+    </update>
+
+</mapper>

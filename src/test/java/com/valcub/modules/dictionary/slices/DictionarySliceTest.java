@@ -440,7 +440,7 @@ class DictionarySliceTest {
     }
 
     private String token(String... permissions) {
-        return "Bearer " + tokens.createToken(new CurrentUser(1L, "admin", Set.of(permissions), Map.of()));
+        return "Bearer " + tokens.createToken(new CurrentUser("1", "admin", Set.of(permissions), Map.of()));
     }
 
     private JsonNode response(MockHttpServletRequestBuilder request, String token, Object body) throws Exception {

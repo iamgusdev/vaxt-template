@@ -3,12 +3,17 @@ package com.valcub.integrations.persistence;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.shared.port.MenuReadPort;
 import com.valcub.shared.port.OrganizationReadPort;
+import com.valcub.shared.port.UrlDataScopePort;
 import com.valcub.shared.port.UserReadPort;
+import com.valcub.vaxt.context.VaxtContext;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -16,7 +21,7 @@ import java.util.Set;
  */
 @Component
 public class MyBatisSystemDirectoryAdapter
-        implements AccessRevisionPort, OrganizationReadPort, MenuReadPort, UserReadPort {
+        implements AccessRevisionPort, OrganizationReadPort, MenuReadPort, UserReadPort, UrlDataScopePort {
 
     private final SystemDirectoryMapper mapper;
 
@@ -195,5 +200,99 @@ public class MyBatisSystemDirectoryAdapter
     @Override
     public List<UserSummary> listAllUsers() {
         return mapper.selectAllUsers();
+    }
+
+    @Override
+    public Optional<UrlDataScope> resolve(String menuUrl) {
+        if (menuUrl == null || menuUrl.isBlank()) {
+            return Optional.empty();
+        }
+        String userId = VaxtContext.currentUserId()
+                .map(String::trim)
+                .filter(id -> !id.isEmpty())
+                .orElse(null);
+        if (userId == null) {
+            return Optional.empty();
+        }
+        String normalizedUrl = menuUrl.trim();
+        List<SystemDirectoryMapper.UrlDataScopeRow> rows = mapper.selectUrlDataScopeRows(userId, normalizedUrl)
+                .stream()
+                .filter(row -> normalizedUrl.equals(row.menuPath()))
+                .toList();
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+
+        SystemDirectoryMapper.UrlDataScopeRow first = rows.getFirst();
+        Map<String, RoleAccumulator> rolesById = new LinkedHashMap<>();
+        Map<String, PositionAccumulator> positionsById = new LinkedHashMap<>();
+        Set<String> mergedOrgIds = new LinkedHashSet<>();
+
+        for (SystemDirectoryMapper.UrlDataScopeRow row : rows) {
+            if ("ROLE".equals(row.groupKind())) {
+                RoleAccumulator acc = rolesById.computeIfAbsent(
+                        row.groupId(),
+                        ignored -> new RoleAccumulator(row.groupId(), row.groupCode(), row.groupName(), row.memberId())
+                );
+                if (row.orgId() != null && !row.orgId().isBlank()) {
+                    acc.orgIds.add(row.orgId());
+                    mergedOrgIds.add(row.orgId());
+                }
+            } else if ("POSITION".equals(row.groupKind())) {
+                PositionAccumulator acc = positionsById.computeIfAbsent(
+                        row.groupId(),
+                        ignored -> new PositionAccumulator(row.groupId(), row.groupCode(), row.groupName())
+                );
+                if (row.orgId() != null && !row.orgId().isBlank()) {
+                    acc.orgIds.add(row.orgId());
+                    mergedOrgIds.add(row.orgId());
+                }
+            }
+        }
+
+        List<RoleScope> roles = rolesById.values().stream()
+                .map(acc -> new RoleScope(acc.roleId, acc.roleCode, acc.roleName, acc.memberId, acc.orgIds))
+                .toList();
+        List<PositionScope> positions = positionsById.values().stream()
+                .map(acc -> new PositionScope(acc.positionId, acc.positionCode, acc.positionName, acc.orgIds))
+                .toList();
+
+        return Optional.of(new UrlDataScope(
+                first.userId(),
+                first.deptId(),
+                first.menuId(),
+                first.menuPath(),
+                roles,
+                positions,
+                mergedOrgIds
+        ));
+    }
+
+    private static final class RoleAccumulator {
+        final String roleId;
+        final String roleCode;
+        final String roleName;
+        final long memberId;
+        final Set<String> orgIds = new LinkedHashSet<>();
+
+        RoleAccumulator(String roleId, String roleCode, String roleName, long memberId) {
+            this.roleId = roleId;
+            this.roleCode = roleCode;
+            this.roleName = roleName;
+            this.memberId = memberId;
+        }
+    }
+
+    private static final class PositionAccumulator {
+        final String positionId;
+        final String positionCode;
+        final String positionName;
+        final Set<String> orgIds = new LinkedHashSet<>();
+
+        PositionAccumulator(String positionId, String positionCode, String positionName) {
+            this.positionId = positionId;
+            this.positionCode = positionCode;
+            this.positionName = positionName;
+        }
     }
 }

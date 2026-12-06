@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.valcub.integrations.persistence.DatasetMapper">
+
+    <select id="selectAll" resultType="com.valcub.integrations.persistence.DatasetMapper$DatasetRow" flushCache="true" useCache="false">
+        SELECT id, dataset_id AS datasetId, name, source_type AS sourceType,
+               table_name AS tableName, sql_text AS sqlText,
+               row_key AS rowKey, org_field AS orgField, creator_field AS creatorField,
+               allow_create AS allowCreate, allow_update AS allowUpdate, allow_delete AS allowDelete,
+               fields_json AS fieldsJson, revision,
+               create_by AS createBy, create_time AS createTime,
+               update_by AS updateBy, update_time AS updateTime
+        FROM sys_dataset
+        ORDER BY create_time DESC, id ASC
+    </select>
+
+    <select id="selectByDatasetId" resultType="com.valcub.integrations.persistence.DatasetMapper$DatasetRow" flushCache="true" useCache="false">
+        SELECT id, dataset_id AS datasetId, name, source_type AS sourceType,
+               table_name AS tableName, sql_text AS sqlText,
+               row_key AS rowKey, org_field AS orgField, creator_field AS creatorField,
+               allow_create AS allowCreate, allow_update AS allowUpdate, allow_delete AS allowDelete,
+               fields_json AS fieldsJson, revision,
+               create_by AS createBy, create_time AS createTime,
+               update_by AS updateBy, update_time AS updateTime
+        FROM sys_dataset
+        WHERE dataset_id = #{datasetId}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO sys_dataset (
+            id, dataset_id, name, source_type, table_name, sql_text,
+            row_key, org_field, creator_field,
+            allow_create, allow_update, allow_delete,
+            fields_json, revision, create_by, create_time, update_by, update_time
+        ) VALUES (
+            #{id}, #{datasetId}, #{name}, #{sourceType}, #{tableName}, #{sqlText},
+            #{rowKey}, #{orgField}, #{creatorField},
+            #{allowCreate}, #{allowUpdate}, #{allowDelete},
+            #{fieldsJson}, 1, #{actorId}, #{now}, #{actorId}, #{now}
+        )
+    </insert>
+
+    <update id="update">
+        UPDATE sys_dataset
+        SET name = #{name},
+            source_type = #{sourceType},
+            table_name = #{tableName},
+            sql_text = #{sqlText},
+            row_key = #{rowKey},
+            org_field = #{orgField},
+            creator_field = #{creatorField},
+            allow_create = #{allowCreate},
+            allow_update = #{allowUpdate},
+            allow_delete = #{allowDelete},
+            fields_json = #{fieldsJson},
+            revision = revision + 1,
+            update_by = #{actorId},
+            update_time = #{now}
+        WHERE dataset_id = #{datasetId}
+          AND revision = #{expectedRevision}
+    </update>
+
+    <delete id="deleteByDatasetId">
+        DELETE FROM sys_dataset WHERE dataset_id = #{datasetId}
+    </delete>
+
+</mapper>

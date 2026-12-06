@@ -44,13 +44,13 @@ class PositionSliceTest {
         jdbc.update("""
                 INSERT INTO sys_user
                     (id, username, password, full_name, dept_id, enabled, create_by, create_time, create_ip)
-                SELECT 'position-search-user', 'second-admin', password, full_name, dept_id,
+                SELECT '9001', 'second-admin', password, full_name, dept_id,
                        enabled, create_by, create_time, create_ip
                 FROM sys_user WHERE id = '1'
                 """);
 
         String auth = "Bearer " + tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("positions:create"), Map.of())
+                new CurrentUser("1", "admin", Set.of("positions:create"), Map.of())
         );
         String path = "/positions/options/users/create";
         mockMvc.perform(get(path).header("Authorization", auth))
@@ -78,7 +78,7 @@ class PositionSliceTest {
     @Test
     void positionLifecycleTreeAndOptionsWorkEndToEnd() throws Exception {
         String token = tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("positions:query", "positions:create", "positions:update", "positions:delete"), Map.of())
+                new CurrentUser("1", "admin", Set.of("positions:query", "positions:create", "positions:update", "positions:delete"), Map.of())
         );
 
         mockMvc.perform(get("/positions/options/users/query")

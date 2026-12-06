@@ -3,7 +3,6 @@ package com.valcub.modules.user.commands;
 import com.valcub.modules.user.domain.SysUser;
 import com.valcub.modules.user.domain.UserError;
 import com.valcub.modules.user.repository.UserRepository;
-import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.shared.port.OrganizationReadPort;
 import com.valcub.vaxt.model.ApiResponse;
@@ -60,7 +59,7 @@ public class UpdateUserStatus {
         if (current == null) {
             return ApiResponse.fail(UserError.NOT_FOUND);
         }
-        String actorId = ActorId.resolve(actor);
+        String actorId = actor.userId();
         if (!request.enabled() && current.id().equals(actorId)) {
             return ApiResponse.fail(UserError.SELF_PROTECTION);
         }

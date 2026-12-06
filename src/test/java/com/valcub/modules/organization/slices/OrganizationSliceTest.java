@@ -36,7 +36,7 @@ class OrganizationSliceTest {
     @Test
     void organizationCrudCascadeUpdateQueriesAndDeleteWorkEndToEnd() throws Exception {
         String token = tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("organizations:query", "organizations:create", "organizations:update", "organizations:delete"), Map.of())
+                new CurrentUser("1", "admin", Set.of("organizations:query", "organizations:create", "organizations:update", "organizations:delete"), Map.of())
         );
 
         // 1. Create parent org under org-root (level 2) and another sibling org under org-root (level 2)
@@ -162,7 +162,7 @@ class OrganizationSliceTest {
     @Test
     void updateOrganizationPreservesDisabledStateWhenEnabledOmitted() throws Exception {
         String token = tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("organizations:query", "organizations:create", "organizations:update", "organizations:delete"), Map.of())
+                new CurrentUser("1", "admin", Set.of("organizations:query", "organizations:create", "organizations:update", "organizations:delete"), Map.of())
         );
 
         MvcResult createRes = mockMvc.perform(post("/organizations")

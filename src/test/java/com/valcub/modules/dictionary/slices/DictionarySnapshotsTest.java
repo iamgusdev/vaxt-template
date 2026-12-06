@@ -79,7 +79,7 @@ class DictionarySnapshotsTest {
         when(clients.getIfAvailable()).thenReturn(redis);
         reads = mock(DictionaryMapper.class, delegatesTo(mapper));
         snapshots = new DictionarySnapshots(reads, new DictionarySnapshotCache(clients, json), tx);
-        bearer = "Bearer " + tokens.createToken(new CurrentUser(1L, "admin",
+        bearer = "Bearer " + tokens.createToken(new CurrentUser("1", "admin",
                 Set.of("dictionaries:create", "dictionaries:update", "dictionaries:delete"), Map.of()));
     }
 

@@ -3,7 +3,6 @@ package com.valcub.modules.user.commands;
 import com.valcub.modules.user.domain.SysUser;
 import com.valcub.modules.user.domain.UserError;
 import com.valcub.modules.user.repository.UserRepository;
-import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.CurrentUser;
@@ -84,7 +83,7 @@ public class ChangeUserPassword {
                 current.createBy(),
                 current.createTime(),
                 current.createIp(),
-                ActorId.resolve(actor),
+                actor.userId(),
                 clockProvider.now(),
                 ctx.clientIp()
         );

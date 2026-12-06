@@ -3,7 +3,6 @@ package com.valcub.modules.organization.commands;
 import com.valcub.modules.organization.domain.rule.OrganizationDecider;
 import com.valcub.modules.organization.domain.rule.OrganizationDecider.OrganizationDraft;
 import com.valcub.modules.organization.repository.OrganizationRepository;
-import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.CurrentUser;
@@ -84,7 +83,7 @@ public class CreateOrganization {
                             organizationRepository.insert(
                                     outcome.newState().node(),
                                     outcome.newState().cascadedLevelUpdates(),
-                                    ActorId.resolve(user),
+                                    user.userId(),
                                     now,
                                     ctx.clientIp()
                             );

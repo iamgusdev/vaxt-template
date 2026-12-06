@@ -65,4 +65,23 @@ public interface SystemDirectoryMapper {
     int countExistingMenus(@Param("ids") Collection<String> ids);
 
     int countExistingUsers(@Param("ids") Collection<String> ids);
+
+    record UrlDataScopeRow(
+            String userId,
+            String deptId,
+            String menuId,
+            String menuPath,
+            String groupId,
+            String groupKind,
+            String groupCode,
+            String groupName,
+            long memberId,
+            String orgId
+    ) {
+    }
+
+    List<UrlDataScopeRow> selectUrlDataScopeRows(
+            @Param("userId") String userId,
+            @Param("menuUrl") String menuUrl
+    );
 }

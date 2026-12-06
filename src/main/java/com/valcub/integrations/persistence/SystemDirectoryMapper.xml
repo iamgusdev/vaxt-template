@@ -73,10 +73,13 @@
     </select>
 
     <select id="selectAllMenus" resultType="com.valcub.shared.port.MenuReadPort$MenuSummary">
-        SELECT id, parent_id AS parentId, name, kind, path, permission,
-               sort_order AS sortOrder, visible, cacheable, icon, open_in_new_tab AS openInNewTab
-        FROM sys_menu
-        ORDER BY parent_id, sort_order, id
+        SELECT m.id, m.parent_id AS parentId, m.name, m.kind, m.path, m.permission,
+               m.sort_order AS sortOrder, m.visible, m.cacheable, m.icon,
+               m.open_in_new_tab AS openInNewTab,
+               b.page_id AS dataPageId
+        FROM sys_menu m
+        LEFT JOIN sys_data_page_menu_binding b ON b.menu_id = m.id AND b.active = TRUE
+        ORDER BY m.parent_id, m.sort_order, m.id
     </select>
 
     <select id="selectAllOrganizations" resultType="com.valcub.shared.port.OrganizationReadPort$OrganizationSummary">
@@ -160,6 +163,40 @@
         JOIN sys_access_group ag ON ag.id = gm.group_id
         WHERE gm.user_id = #{userId}
           AND ag.kind = 'ROLE'
+    </select>
+
+    <select id="selectUrlDataScopeRows"
+            resultType="com.valcub.integrations.persistence.SystemDirectoryMapper$UrlDataScopeRow"
+            flushCache="true"
+            useCache="false">
+        SELECT u.id AS userId,
+               user_org.id AS deptId,
+               m.id AS menuId,
+               m.path AS menuPath,
+               ag.id AS groupId,
+               ag.kind AS groupKind,
+               ag.code AS groupCode,
+               ag.name AS groupName,
+               gm.id AS memberId,
+               scope_org.id AS orgId
+        FROM sys_user u
+        LEFT JOIN sys_org user_org ON user_org.id = u.dept_id AND user_org.enabled = TRUE
+        JOIN sys_group_member gm ON gm.user_id = u.id
+        JOIN sys_access_group ag ON ag.id = gm.group_id
+        LEFT JOIN sys_org pos_org ON ag.kind = 'POSITION' AND pos_org.id = ag.org_id
+        JOIN sys_group_menu gmenu ON gmenu.group_id = ag.id
+        JOIN sys_menu m ON m.id = gmenu.menu_id
+        LEFT JOIN sys_data_scope ds ON (
+            (ag.kind = 'ROLE' AND ds.role_member_id = gm.id)
+            OR (ag.kind = 'POSITION' AND ds.position_id = ag.id)
+        )
+        LEFT JOIN sys_org scope_org ON scope_org.id = ds.org_id AND scope_org.enabled = TRUE
+        WHERE u.id = #{userId}
+          AND u.enabled = TRUE
+          AND m.kind = 'PAGE'
+          AND m.path = #{menuUrl}
+          AND (ag.kind = 'ROLE' OR (ag.kind = 'POSITION' AND (ag.org_id IS NULL OR pos_org.enabled = TRUE)))
+        ORDER BY ag.kind, ag.code, ag.id, scope_org.id
     </select>
 
 </mapper>

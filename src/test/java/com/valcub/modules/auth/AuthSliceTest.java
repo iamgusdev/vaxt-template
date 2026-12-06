@@ -1,6 +1,5 @@
 package com.valcub.modules.auth;
 
-import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.vaxt.model.AuthUser;
 import com.valcub.vaxt.model.CurrentUser;
@@ -57,7 +56,7 @@ class AuthSliceTest {
                 .andExpect(jsonPath("$.code").value("BIZ_AUTH_CAPTCHA_REQUIRED"));
 
         String token = tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("USER"), Map.of())
+                new CurrentUser("1", "admin", Set.of("USER"), Map.of())
         );
 
         mockMvc.perform(get("/auth/me")
@@ -77,8 +76,8 @@ class AuthSliceTest {
         assertTrue(loaded.get().enabled());
         assertTrue(loaded.get().user().roles().contains("users:query"));
         assertTrue(loaded.get().user().roles().contains("menus:query"));
-        assertEquals("1", ActorId.resolve(loaded.get().user()));
-        assertTrue(loaded.get().user().extra().containsKey(ActorId.SESSION_VERSION_KEY));
+        assertEquals("1", loaded.get().user().userId());
+        assertTrue(loaded.get().user().extra().containsKey(AccessRevisionPort.SESSION_VERSION_KEY));
     }
 
     @Test
@@ -100,7 +99,7 @@ class AuthSliceTest {
 
         // Role-only token (even with ADMIN role) without explicit authorities gets 403
         String roleOnlyToken = tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("ADMIN", "USER"), Map.of())
+                new CurrentUser("1", "admin", Set.of("ADMIN", "USER"), Map.of())
         );
 
         mockMvc.perform(get("/users")
@@ -129,9 +128,8 @@ class AuthSliceTest {
         String testUserId = "session-revocation-test-user";
         long beforeVersion = accessRevisionPort.currentUserSessionVersion(testUserId);
         String token = tokenProvider.createToken(
-                new CurrentUser(999L, "admin", Set.of("users:query"), Map.of(
-                        ActorId.SYS_USER_ID_KEY, testUserId,
-                        ActorId.SESSION_VERSION_KEY, beforeVersion
+                new CurrentUser(testUserId, "admin", Set.of("users:query"), Map.of(
+                        AccessRevisionPort.SESSION_VERSION_KEY, beforeVersion
                 ))
         );
 

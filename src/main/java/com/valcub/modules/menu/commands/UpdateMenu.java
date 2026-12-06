@@ -6,8 +6,8 @@ import com.valcub.modules.menu.domain.model.MenuNode;
 import com.valcub.modules.menu.domain.rule.MenuDecider;
 import com.valcub.modules.menu.domain.rule.MenuDecider.MenuDraft;
 import com.valcub.modules.menu.repository.MenuRepository;
-import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
+import com.valcub.shared.port.DataPageMenuBindingPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.CurrentUser;
 import com.valcub.vaxt.model.RequestContext;
@@ -54,17 +54,20 @@ public class UpdateMenu {
     private final ClockProvider clockProvider;
     private final AccessRevisionPort accessRevisionPort;
     private final MenuRepository menuRepository;
+    private final DataPageMenuBindingPort dataPageMenuBindingPort;
     private final EventPublisher eventPublisher;
 
     public UpdateMenu(
             ClockProvider clockProvider,
             AccessRevisionPort accessRevisionPort,
             MenuRepository menuRepository,
+            DataPageMenuBindingPort dataPageMenuBindingPort,
             EventPublisher eventPublisher
     ) {
         this.clockProvider = clockProvider;
         this.accessRevisionPort = accessRevisionPort;
         this.menuRepository = menuRepository;
+        this.dataPageMenuBindingPort = dataPageMenuBindingPort;
         this.eventPublisher = eventPublisher;
     }
 
@@ -80,6 +83,14 @@ public class UpdateMenu {
     ) {
         Instant now = clockProvider.now();
         long currentRevision = accessRevisionPort.lockRevision();
+        var activeBinding = dataPageMenuBindingPort.findActiveByMenuId(id);
+        if (activeBinding.isPresent()) {
+            if (request.kind() != MenuKind.PAGE || !activeBinding.get().menuPath().equals(request.path())) {
+                return ApiResponse.fail("BIZ_MENU_BOUND_TO_DATA_PAGE", "请先解除页面绑定后再修改路径或类型");
+            }
+        } else if (DataPageMenuBindingPort.isReservedPath(request.path())) {
+            return ApiResponse.fail("BIZ_MENU_PATH_RESERVED", "路径前缀 /data-pages/ 为数据配置页面保留");
+        }
         List<MenuNode> existing = menuRepository.findAll(currentRevision);
         String previousPermission = existing.stream()
                 .filter(m -> m.id().equals(id))
@@ -109,7 +120,7 @@ public class UpdateMenu {
                                 menuRepository.update(
                                         outcome.newState(),
                                         previousPermission,
-                                        ActorId.resolve(user),
+                                        user.userId(),
                                         now,
                                         ctx.clientIp()
                                 );

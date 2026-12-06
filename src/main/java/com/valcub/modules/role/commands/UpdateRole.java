@@ -5,7 +5,6 @@ import com.valcub.modules.role.domain.model.RoleDetail;
 import com.valcub.modules.role.domain.model.RoleMember;
 import com.valcub.modules.role.domain.rule.RoleDecider;
 import com.valcub.modules.role.repository.RoleRepository;
-import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.shared.port.MenuReadPort;
 import com.valcub.shared.port.OrganizationReadPort;
@@ -124,7 +123,7 @@ public class UpdateRole {
                             if (!accessRevisionPort.verifyAndBumpRevision(revision)) {
                                 return ApiResponse.fail(RoleError.REVISION_CONFLICT);
                             }
-                            String actorId = ActorId.resolve(user);
+                            String actorId = user.userId();
                             String clientIp = ctx != null && ctx.clientIp() != null ? ctx.clientIp() : "0.0.0.0";
                             try {
                                 if (!roleRepository.saveUpdate(outcome.newState(), actorId, now, clientIp)) {

@@ -36,7 +36,7 @@ class MenuSliceTest {
     @Test
     void menuCrudTreeReorderOptionsAndDeleteWorkEndToEnd() throws Exception {
         String token = tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("menus:query", "menus:create", "menus:update", "menus:delete", "menus:reorder"), Map.of())
+                new CurrentUser("1", "admin", Set.of("menus:query", "menus:create", "menus:update", "menus:delete", "menus:reorder"), Map.of())
         );
 
         // 1. Create a PAGE menu under 'system'

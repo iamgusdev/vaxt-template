@@ -2,7 +2,6 @@ package com.valcub.modules.auth;
 
 import com.valcub.modules.auth.repository.AuthAccountMapper;
 import com.valcub.modules.auth.repository.AuthAccountMapper.DbUserRecord;
-import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.shared.port.MenuReadPort;
 import com.valcub.vaxt.model.AuthUser;
@@ -45,7 +44,6 @@ public class DatabaseUserCredentialsProvider implements UserCredentialsProvider 
         if (dbUser == null) {
             return Optional.empty();
         }
-        long numericId = parseNumericId(dbUser.id());
         List<String> dbPerms = menuReadPort.listGrantedPermissionsByUserId(dbUser.id());
         List<String> roleCodes = menuReadPort.listRoleCodesByUserId(dbUser.id());
         Set<String> roles = new LinkedHashSet<>(dbPerms);
@@ -53,9 +51,8 @@ public class DatabaseUserCredentialsProvider implements UserCredentialsProvider 
         roles.add("USER");
         long sessionVersion = accessRevisionPort.currentUserSessionVersion(dbUser.id());
         return Optional.of(new AuthUser(
-                new CurrentUser(numericId, dbUser.username(), roles, Map.of(
-                        ActorId.SYS_USER_ID_KEY, dbUser.id(),
-                        ActorId.SESSION_VERSION_KEY, sessionVersion,
+                new CurrentUser(dbUser.id(), dbUser.username(), roles, Map.of(
+                        AccessRevisionPort.SESSION_VERSION_KEY, sessionVersion,
                         "fullName", dbUser.fullName() == null ? "" : dbUser.fullName(),
                         "deptId", dbUser.deptId() == null ? "" : dbUser.deptId()
                 )),
@@ -63,13 +60,5 @@ public class DatabaseUserCredentialsProvider implements UserCredentialsProvider 
                 dbUser.enabled(),
                 false
         ));
-    }
-
-    private static long parseNumericId(String id) {
-        try {
-            return Long.parseLong(id);
-        } catch (NumberFormatException ignored) {
-            return Math.abs((long) id.hashCode());
-        }
     }
 }

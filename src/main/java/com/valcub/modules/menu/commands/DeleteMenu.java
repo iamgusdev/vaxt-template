@@ -4,6 +4,7 @@ import com.valcub.modules.menu.domain.model.MenuNode;
 import com.valcub.modules.menu.domain.rule.MenuDecider;
 import com.valcub.modules.menu.repository.MenuRepository;
 import com.valcub.shared.port.AccessRevisionPort;
+import com.valcub.shared.port.DataPageMenuBindingPort;
 import com.valcub.shared.port.MenuReadPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.port.ClockProvider;
@@ -30,6 +31,7 @@ public class DeleteMenu {
     private final AccessRevisionPort accessRevisionPort;
     private final MenuRepository menuRepository;
     private final MenuReadPort menuReadPort;
+    private final DataPageMenuBindingPort dataPageMenuBindingPort;
     private final EventPublisher eventPublisher;
 
     public DeleteMenu(
@@ -37,12 +39,14 @@ public class DeleteMenu {
             AccessRevisionPort accessRevisionPort,
             MenuRepository menuRepository,
             MenuReadPort menuReadPort,
+            DataPageMenuBindingPort dataPageMenuBindingPort,
             EventPublisher eventPublisher
     ) {
         this.clockProvider = clockProvider;
         this.accessRevisionPort = accessRevisionPort;
         this.menuRepository = menuRepository;
         this.menuReadPort = menuReadPort;
+        this.dataPageMenuBindingPort = dataPageMenuBindingPort;
         this.eventPublisher = eventPublisher;
     }
 
@@ -52,6 +56,9 @@ public class DeleteMenu {
     public ApiResponse<Response> handle(@PathVariable String id) {
         Instant now = clockProvider.now();
         long currentRevision = accessRevisionPort.lockRevision();
+        if (dataPageMenuBindingPort.findActiveByMenuId(id).isPresent()) {
+            return ApiResponse.fail("BIZ_MENU_BOUND_TO_DATA_PAGE", "请先解除页面绑定后再删除菜单");
+        }
         boolean referenced = menuReadPort.isMenuReferenced(id);
         List<MenuNode> existing = menuRepository.findAll(currentRevision);
         String previousPermission = existing.stream()

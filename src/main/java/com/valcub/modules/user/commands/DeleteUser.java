@@ -4,7 +4,6 @@ import com.valcub.modules.user.domain.SysUser;
 import com.valcub.modules.user.domain.UserError;
 import com.valcub.modules.user.repository.UserRepository;
 import com.valcub.shared.events.UserDeletedIntegrationEvent;
-import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.CurrentUser;
@@ -52,7 +51,7 @@ public class DeleteUser {
         if (current == null) {
             return ApiResponse.fail(UserError.NOT_FOUND);
         }
-        if (current.id().equals(ActorId.resolve(actor))) {
+        if (current.id().equals(actor.userId())) {
             return ApiResponse.fail(UserError.SELF_PROTECTION);
         }
         if (!userRepository.deleteById(id)) {

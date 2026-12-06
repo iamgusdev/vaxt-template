@@ -3,12 +3,12 @@ package com.valcub.modules.auth.queries;
 import com.valcub.modules.auth.repository.AuthAccountMapper;
 import com.valcub.modules.auth.repository.AuthAccountMapper.DbUserRecord;
 import com.valcub.shared.domain.DirectoryTree;
-import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.MenuReadPort;
 import com.valcub.shared.port.MenuReadPort.MenuSummary;
 import com.valcub.shared.port.OrganizationReadPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.CurrentUser;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.CredentialsExpiredException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -53,12 +53,13 @@ public class GetCurrentSession {
     }
 
     @GetMapping("/auth/me")
+    @PreAuthorize("isAuthenticated()")
     public ApiResponse<SessionResponse> handle(CurrentUser user) {
-        String userId = ActorId.resolve(user);
-        DbUserRecord dbUser = authAccountMapper.findById(userId);
-        if (dbUser == null) {
-            dbUser = authAccountMapper.findByUsername(user.username());
+        if (user == null) {
+            throw new CredentialsExpiredException("Account is unavailable");
         }
+        String userId = user.userId();
+        DbUserRecord dbUser = authAccountMapper.findById(userId);
         if (dbUser == null || !dbUser.enabled()) {
             throw new CredentialsExpiredException("Account is unavailable");
         }

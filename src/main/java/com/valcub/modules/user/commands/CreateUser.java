@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.valcub.modules.user.domain.SysUser;
 import com.valcub.modules.user.domain.UserError;
 import com.valcub.modules.user.repository.UserRepository;
-import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.shared.port.DictionaryReadPort;
 import com.valcub.shared.port.OrganizationReadPort;
@@ -111,7 +110,7 @@ public class CreateUser {
                 gender.getAsInt(),
                 normalizeOptional(request.mobile()),
                 normalizeOptional(request.email()),
-                ActorId.resolve(actor),
+                actor.userId(),
                 clockProvider.now(),
                 ctx.clientIp(),
                 null,

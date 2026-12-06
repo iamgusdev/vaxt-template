@@ -4,7 +4,6 @@ import com.valcub.modules.position.domain.error.PositionError;
 import com.valcub.modules.position.domain.model.PositionMember;
 import com.valcub.modules.position.domain.rule.PositionDecider;
 import com.valcub.modules.position.repository.PositionRepository;
-import com.valcub.shared.kernel.ActorId;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.shared.port.MenuReadPort;
 import com.valcub.shared.port.OrganizationReadPort;
@@ -120,7 +119,7 @@ public class CreatePosition {
                 )
                 .fold(
                         outcome -> {
-                            String actorId = ActorId.resolve(user);
+                            String actorId = user.userId();
                             String clientIp = ctx != null && ctx.clientIp() != null ? ctx.clientIp() : "0.0.0.0";
                             try {
                                 positionRepository.saveNew(outcome.newState(), actorId, now, clientIp);

@@ -36,7 +36,7 @@ class RoleSliceTest {
     @Test
     void roleLifecycleAndOptionsWorkEndToEnd() throws Exception {
         String token = tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("roles:query", "roles:create", "roles:update", "roles:delete", "positions:query", "positions:delete"), Map.of())
+                new CurrentUser("1", "admin", Set.of("roles:query", "roles:create", "roles:update", "roles:delete", "positions:query", "positions:delete"), Map.of())
         );
 
         mockMvc.perform(get("/roles/options/users/query")
@@ -158,7 +158,7 @@ class RoleSliceTest {
     @Test
     void roleAndPositionEndpointsIsolateAccessGroupsByKind() throws Exception {
         String token = tokenProvider.createToken(
-                new CurrentUser(1L, "admin", Set.of("roles:query", "roles:create", "roles:update", "roles:delete", "positions:query", "positions:delete"), Map.of())
+                new CurrentUser("1", "admin", Set.of("roles:query", "roles:create", "roles:update", "roles:delete", "positions:query", "positions:delete"), Map.of())
         );
 
         MvcResult createRoleRes = mockMvc.perform(post("/roles")

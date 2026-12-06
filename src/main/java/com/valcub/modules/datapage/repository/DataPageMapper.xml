@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.valcub.modules.datapage.repository.DataPageMapper">
+
+    <sql id="catalogFilter">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND p.name LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!'
+            </if>
+            <if test="tag != null and tag != ''">
+                AND EXISTS (
+                    SELECT 1 FROM sys_data_page_tag t
+                    WHERE t.page_id = p.id AND t.tag = #{tag}
+                )
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectCatalog" resultType="com.valcub.modules.datapage.repository.DataPageMapper$PageRow">
+        SELECT p.id, p.name, p.dataset_id AS datasetId, p.dataset_revision AS datasetRevision,
+               p.draft_spec_json AS draftSpecJson, p.data_scope_policy AS dataScopePolicy,
+               p.workflow_enabled AS workflowEnabled, p.workflow_nodes_json AS workflowNodesJson,
+               p.draft_revision AS draftRevision, p.published_version AS publishedVersion,
+               p.published_release_id AS publishedReleaseId,
+               p.create_by AS createBy, p.create_time AS createTime,
+               p.update_by AS updateBy, p.update_time AS updateTime
+        FROM sys_data_page p
+        <include refid="catalogFilter"/>
+        ORDER BY p.update_time DESC, p.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countCatalog" resultType="long">
+        SELECT COUNT(1)
+        FROM sys_data_page p
+        <include refid="catalogFilter"/>
+    </select>
+
+    <select id="selectById" resultType="com.valcub.modules.datapage.repository.DataPageMapper$PageRow" flushCache="true" useCache="false">
+        SELECT id, name, dataset_id AS datasetId, dataset_revision AS datasetRevision,
+               draft_spec_json AS draftSpecJson, data_scope_policy AS dataScopePolicy,
+               workflow_enabled AS workflowEnabled, workflow_nodes_json AS workflowNodesJson,
+               draft_revision AS draftRevision, published_version AS publishedVersion,
+               published_release_id AS publishedReleaseId,
+               create_by AS createBy, create_time AS createTime,
+               update_by AS updateBy, update_time AS updateTime
+        FROM sys_data_page
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectPublishedPages" resultType="com.valcub.modules.datapage.repository.DataPageMapper$PageRow">
+        SELECT id, name, dataset_id AS datasetId, dataset_revision AS datasetRevision,
+               draft_spec_json AS draftSpecJson, data_scope_policy AS dataScopePolicy,
+               workflow_enabled AS workflowEnabled, workflow_nodes_json AS workflowNodesJson,
+               draft_revision AS draftRevision, published_version AS publishedVersion,
+               published_release_id AS publishedReleaseId,
+               create_by AS createBy, create_time AS createTime,
+               update_by AS updateBy, update_time AS updateTime
+        FROM sys_data_page
+        WHERE published_version &gt; 0
+        ORDER BY update_time DESC, id DESC
+    </select>
+
+    <select id="selectTagsByPageIds" resultType="com.valcub.modules.datapage.repository.DataPageMapper$TagRow">
+        SELECT page_id AS pageId, tag
+        FROM sys_data_page_tag
+        WHERE page_id IN
+        <foreach collection="pageIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY page_id, tag
+    </select>
+
+    <select id="selectTagsByPageId" resultType="string">
+        SELECT tag FROM sys_data_page_tag WHERE page_id = #{pageId} ORDER BY tag
+    </select>
+
+    <insert id="insertPage">
+        INSERT INTO sys_data_page (
+            id, name, dataset_id, dataset_revision, draft_spec_json, data_scope_policy,
+            workflow_enabled, workflow_nodes_json, draft_revision, published_version,
+            create_by, create_time, update_by, update_time
+        ) VALUES (
+            #{id}, #{name}, #{datasetId}, #{datasetRevision}, #{draftSpecJson}, #{dataScopePolicy},
+            #{workflowEnabled}, #{workflowNodesJson}, 1, 0,
+            #{actorId}, #{now}, #{actorId}, #{now}
+        )
+    </insert>
+
+    <update id="updateDraft">
+        UPDATE sys_data_page
+        SET draft_spec_json = #{draftSpecJson},
+            data_scope_policy = #{dataScopePolicy},
+            workflow_enabled = #{workflowEnabled},
+            workflow_nodes_json = #{workflowNodesJson},
+            draft_revision = draft_revision + 1,
+            update_by = #{actorId},
+            update_time = #{now}
+        WHERE id = #{id}
+          AND draft_revision = #{expectedRevision}
+    </update>
+
+    <update id="updateMetadata">
+        UPDATE sys_data_page
+        SET name = #{name},
+            draft_revision = draft_revision + 1,
+            update_by = #{actorId},
+            update_time = #{now}
+        WHERE id = #{id}
+          AND draft_revision = #{expectedRevision}
+    </update>
+
+    <delete id="deleteTagsByPageId">
+        DELETE FROM sys_data_page_tag WHERE page_id = #{pageId}
+    </delete>
+
+    <insert id="insertTags">
+        INSERT INTO sys_data_page_tag (page_id, tag) VALUES
+        <foreach collection="tags" item="tag" separator=",">
+            (#{pageId}, #{tag})
+        </foreach>
+    </insert>
+
+    <insert id="insertRelease">
+        INSERT INTO sys_data_page_release (
+            id, page_id, version, dataset_id, dataset_revision, spec_json, data_scope_policy,
+            workflow_enabled, workflow_nodes_json, workflow_def_id, workflow_flow_code,
+            published_by, published_time
+        ) VALUES (
+            #{id}, #{pageId}, #{version}, #{datasetId}, #{datasetRevision}, #{specJson}, #{dataScopePolicy},
+            #{workflowEnabled}, #{workflowNodesJson}, #{workflowDefId}, #{workflowFlowCode},
+            #{actorId}, #{now}
+        )
+    </insert>
+
+    <update id="markPublished">
+        UPDATE sys_data_page
+        SET published_version = #{publishedVersion},
+            published_release_id = #{publishedReleaseId},
+            draft_revision = draft_revision + 1,
+            update_by = #{actorId},
+            update_time = #{now}
+        WHERE id = #{id}
+          AND draft_revision = #{expectedRevision}
+    </update>
+
+    <select id="selectReleaseById" resultType="com.valcub.modules.datapage.repository.DataPageMapper$ReleaseRow">
+        SELECT id, page_id AS pageId, version, dataset_id AS datasetId, dataset_revision AS datasetRevision,
+               spec_json AS specJson, data_scope_policy AS dataScopePolicy,
+               workflow_enabled AS workflowEnabled, workflow_nodes_json AS workflowNodesJson,
+               workflow_def_id AS workflowDefId, workflow_flow_code AS workflowFlowCode,
+               published_by AS publishedBy, published_time AS publishedTime
+        FROM sys_data_page_release
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectReleasesByIds" resultType="com.valcub.modules.datapage.repository.DataPageMapper$ReleaseRow">
+        SELECT id, page_id AS pageId, version, dataset_id AS datasetId, dataset_revision AS datasetRevision,
+               spec_json AS specJson, data_scope_policy AS dataScopePolicy,
+               workflow_enabled AS workflowEnabled, workflow_nodes_json AS workflowNodesJson,
+               workflow_def_id AS workflowDefId, workflow_flow_code AS workflowFlowCode,
+               published_by AS publishedBy, published_time AS publishedTime
+        FROM sys_data_page_release
+        WHERE id IN
+        <foreach collection="ids" item="rid" open="(" separator="," close=")">
+            #{rid}
+        </foreach>
+    </select>
+
+    <select id="selectReleaseByWorkflowDefId" resultType="com.valcub.modules.datapage.repository.DataPageMapper$ReleaseRow">
+        SELECT id, page_id AS pageId, version, dataset_id AS datasetId, dataset_revision AS datasetRevision,
+               spec_json AS specJson, data_scope_policy AS dataScopePolicy,
+               workflow_enabled AS workflowEnabled, workflow_nodes_json AS workflowNodesJson,
+               workflow_def_id AS workflowDefId, workflow_flow_code AS workflowFlowCode,
+               published_by AS publishedBy, published_time AS publishedTime
+        FROM sys_data_page_release
+        WHERE workflow_def_id = #{workflowDefId}
+    </select>
+
+    <select id="selectIdempotencyResult" resultType="string">
+        SELECT result_id FROM sys_data_page_idempotency WHERE scope_key = #{scopeKey}
+    </select>
+
+    <insert id="insertIdempotency">
+        INSERT INTO sys_data_page_idempotency (scope_key, result_id, create_time)
+        VALUES (#{scopeKey}, #{resultId}, #{now})
+    </insert>
+
+    <select id="selectAccessGroupsByKind" resultType="com.valcub.modules.datapage.repository.DataPageMapper$GroupOptionRow">
+        SELECT id, code, name
+        FROM sys_access_group
+        WHERE kind = #{kind}
+        <if test="q != null and q != ''">
+            AND (LOWER(code) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!'
+                 OR LOWER(name) LIKE CONCAT('%', LOWER(#{q}), '%') ESCAPE '!')
+        </if>
+        ORDER BY code ASC, id ASC
+    </select>
+
+</mapper>
