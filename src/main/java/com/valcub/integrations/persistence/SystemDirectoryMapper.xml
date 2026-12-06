@@ -73,13 +73,10 @@
     </select>
 
     <select id="selectAllMenus" resultType="com.valcub.shared.port.MenuReadPort$MenuSummary">
-        SELECT m.id, m.parent_id AS parentId, m.name, m.kind, m.path, m.permission,
-               m.sort_order AS sortOrder, m.visible, m.cacheable, m.icon,
-               m.open_in_new_tab AS openInNewTab,
-               b.page_id AS dataPageId
-        FROM sys_menu m
-        LEFT JOIN sys_data_page_menu_binding b ON b.menu_id = m.id AND b.active = TRUE
-        ORDER BY m.parent_id, m.sort_order, m.id
+        SELECT id, parent_id AS parentId, name, kind, path, permission,
+               sort_order AS sortOrder, visible, cacheable, icon, open_in_new_tab AS openInNewTab
+        FROM sys_menu
+        ORDER BY parent_id, sort_order, id
     </select>
 
     <select id="selectAllOrganizations" resultType="com.valcub.shared.port.OrganizationReadPort$OrganizationSummary">

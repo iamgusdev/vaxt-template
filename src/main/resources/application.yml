@@ -39,6 +39,3 @@ vaxt:
     captcha:
       enabled: true
       bind-client: true
-
-warm-flow:
-  banner: false

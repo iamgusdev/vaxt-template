@@ -21,6 +21,3 @@ mybatis:
 vaxt:
   security:
     jwt-secret: "vaxt-template-test-secret-key-at-least-32-bytes-long"
-
-warm-flow:
-  banner: false

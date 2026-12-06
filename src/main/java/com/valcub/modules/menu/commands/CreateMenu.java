@@ -6,7 +6,6 @@ import com.valcub.modules.menu.domain.rule.MenuDecider;
 import com.valcub.modules.menu.domain.rule.MenuDecider.MenuDraft;
 import com.valcub.modules.menu.repository.MenuRepository;
 import com.valcub.shared.port.AccessRevisionPort;
-import com.valcub.shared.port.DataPageMenuBindingPort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.CurrentUser;
 import com.valcub.vaxt.model.RequestContext;
@@ -76,12 +75,6 @@ public class CreateMenu {
             CurrentUser user,
             RequestContext ctx
     ) {
-        if (request.kind() == MenuKind.PAGE && DataPageMenuBindingPort.isReservedPath(request.path())) {
-            return ApiResponse.fail(
-                    com.valcub.vaxt.model.ResponseCode.REQ_INVALID_PARAM,
-                    "路径 /data-pages/* 为数据页面保留，请通过数据配置页面绑定入口创建"
-            );
-        }
         String id = String.valueOf(idGenerator.nextId());
         Instant now = clockProvider.now();
         long currentRevision = accessRevisionPort.lockRevision();
