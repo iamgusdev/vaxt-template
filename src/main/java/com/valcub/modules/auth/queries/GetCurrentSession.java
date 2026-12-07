@@ -6,6 +6,7 @@ import com.valcub.shared.domain.DirectoryTree;
 import com.valcub.shared.port.MenuReadPort;
 import com.valcub.shared.port.MenuReadPort.MenuSummary;
 import com.valcub.shared.port.OrganizationReadPort;
+import com.valcub.shared.port.PermissionDataScopePort;
 import com.valcub.vaxt.model.ApiResponse;
 import com.valcub.vaxt.model.CurrentUser;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -41,15 +42,18 @@ public class GetCurrentSession {
     private final AuthAccountMapper authAccountMapper;
     private final MenuReadPort menuReadPort;
     private final OrganizationReadPort organizationReadPort;
+    private final PermissionDataScopePort permissionDataScopePort;
 
     public GetCurrentSession(
             AuthAccountMapper authAccountMapper,
             MenuReadPort menuReadPort,
-            OrganizationReadPort organizationReadPort
+            OrganizationReadPort organizationReadPort,
+            PermissionDataScopePort permissionDataScopePort
     ) {
         this.authAccountMapper = authAccountMapper;
         this.menuReadPort = menuReadPort;
         this.organizationReadPort = organizationReadPort;
+        this.permissionDataScopePort = permissionDataScopePort;
     }
 
     @GetMapping("/auth/me")
@@ -71,7 +75,15 @@ public class GetCurrentSession {
         List<MenuSummary> allMenus = menuReadPort.listAllMenus();
         Set<String> grantedIds = new HashSet<>(menuReadPort.listGrantedMenuIdsByUserId(dbUser.id()));
         List<MenuSummary> menus = filterMenusWithAncestors(allMenus, grantedIds);
-        List<String> authorities = menuReadPort.listGrantedPermissionsByUserId(dbUser.id());
+        List<String> authorities = allMenus.stream()
+                .filter(menu -> grantedIds.contains(menu.id()))
+                .map(MenuSummary::permission)
+                .filter(perm -> perm != null && !perm.isBlank())
+                .distinct()
+                .sorted()
+                .toList();
+
+        permissionDataScopePort.resolveAllOrgIds();
 
         return ApiResponse.ok(new SessionResponse(
                 dbUser.id(),

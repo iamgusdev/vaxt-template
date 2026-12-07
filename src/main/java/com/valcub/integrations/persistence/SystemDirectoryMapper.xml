@@ -85,16 +85,6 @@
         ORDER BY org_name, id
     </select>
 
-    <select id="selectOrganizationsByIds" resultType="com.valcub.shared.port.OrganizationReadPort$OrganizationSummary">
-        SELECT id, parent_id AS parentId, org_name AS name, org_level AS level, enabled
-        FROM sys_org
-        WHERE id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
-        ORDER BY org_name, id
-    </select>
-
     <select id="countExistingOrganizations" resultType="int">
         SELECT COUNT(DISTINCT id) FROM sys_org WHERE id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">
@@ -115,10 +105,6 @@
             #{id}
         </foreach>
     </select>
-
-    <delete id="deleteUserSessionVersion">
-        DELETE FROM sys_user_session_version WHERE user_id = #{userId}
-    </delete>
 
     <select id="selectOrganizationName" resultType="string">
         SELECT org_name FROM sys_org WHERE id = #{organizationId}
@@ -147,13 +133,6 @@
           AND m.permission &lt;&gt; ''
     </select>
 
-    <select id="selectAllPermissionCodes" resultType="string">
-        SELECT code FROM sys_permission
-        UNION
-        SELECT permission FROM sys_menu WHERE permission IS NOT NULL AND permission &lt;&gt; ''
-        ORDER BY 1
-    </select>
-
     <select id="selectRoleCodesByUserId" resultType="string">
         SELECT DISTINCT ag.code
         FROM sys_group_member gm
@@ -162,22 +141,13 @@
           AND ag.kind = 'ROLE'
     </select>
 
-    <select id="selectUrlDataScopeRows"
-            resultType="com.valcub.integrations.persistence.SystemDirectoryMapper$UrlDataScopeRow"
+    <select id="selectAllPermissionOrgScopeRows"
+            resultType="com.valcub.integrations.persistence.SystemDirectoryMapper$PermissionOrgScopeRow"
             flushCache="true"
             useCache="false">
-        SELECT u.id AS userId,
-               user_org.id AS deptId,
-               m.id AS menuId,
-               m.path AS menuPath,
-               ag.id AS groupId,
-               ag.kind AS groupKind,
-               ag.code AS groupCode,
-               ag.name AS groupName,
-               gm.id AS memberId,
+        SELECT DISTINCT m.permission AS permission,
                scope_org.id AS orgId
         FROM sys_user u
-        LEFT JOIN sys_org user_org ON user_org.id = u.dept_id AND user_org.enabled = TRUE
         JOIN sys_group_member gm ON gm.user_id = u.id
         JOIN sys_access_group ag ON ag.id = gm.group_id
         LEFT JOIN sys_org pos_org ON ag.kind = 'POSITION' AND pos_org.id = ag.org_id
@@ -190,10 +160,11 @@
         LEFT JOIN sys_org scope_org ON scope_org.id = ds.org_id AND scope_org.enabled = TRUE
         WHERE u.id = #{userId}
           AND u.enabled = TRUE
-          AND m.kind = 'PAGE'
-          AND m.path = #{menuUrl}
+          AND m.kind = 'BUTTON'
+          AND m.permission IS NOT NULL
+          AND m.permission &lt;&gt; ''
           AND (ag.kind = 'ROLE' OR (ag.kind = 'POSITION' AND (ag.org_id IS NULL OR pos_org.enabled = TRUE)))
-        ORDER BY ag.kind, ag.code, ag.id, scope_org.id
+        ORDER BY m.permission, scope_org.id
     </select>
 
 </mapper>

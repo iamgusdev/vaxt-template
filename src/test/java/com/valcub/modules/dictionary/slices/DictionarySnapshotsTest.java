@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
@@ -30,13 +31,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.AdditionalAnswers.delegatesTo;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -48,48 +49,55 @@ class DictionarySnapshotsTest {
     @Autowired MockMvc mvc;
 
     private final Map<String, String> redisValues = new ConcurrentHashMap<>();
+    private final AtomicInteger snapshotRowReads = new AtomicInteger();
+    private final AtomicInteger redisGets = new AtomicInteger();
     private Consumer<String> beforePut = key -> {};
     private boolean redisDown;
+    private ObjectProvider<RedissonClient> redisProvider;
     private DictionaryMapper reads;
     private DictionarySnapshots snapshots;
     private String bearer;
 
     @BeforeEach
-    @SuppressWarnings("unchecked")
     void connectCacheDoubleToDatabase() {
-        var redis = mock(RedissonClient.class);
-        when(redis.<String>getBucket(anyString(), eq(StringCodec.INSTANCE))).thenAnswer(invocation -> {
-            String key = invocation.getArgument(0);
-            RBucket<String> bucket = mock(RBucket.class);
-            when(bucket.get()).thenAnswer(ignored -> {
-                if (redisDown) throw new RedisException("offline");
-                return redisValues.get(key);
-            });
-            doAnswer(call -> {
-                if (redisDown) throw new RedisException("offline");
-                beforePut.accept(key);
-                Duration ttl = call.getArgument(1);
-                assertThat(ttl).isPositive();
-                redisValues.put(key, call.getArgument(0));
-                return null;
-            }).when(bucket).set(anyString(), any(Duration.class));
-            return bucket;
-        });
-        ObjectProvider<RedissonClient> clients = mock(ObjectProvider.class);
-        when(clients.getIfAvailable()).thenReturn(redis);
-        reads = mock(DictionaryMapper.class, delegatesTo(mapper));
-        snapshots = new DictionarySnapshots(reads, new DictionarySnapshotCache(clients, json), tx);
+        redisValues.clear();
+        snapshotRowReads.set(0);
+        redisGets.set(0);
+        beforePut = key -> {};
+        redisDown = false;
+
+        RedissonClient redis = fakeRedisson();
+        redisProvider = new ObjectProvider<>() {
+            @Override public RedissonClient getObject(Object... args) { return redis; }
+            @Override public RedissonClient getIfAvailable() { return redis; }
+            @Override public RedissonClient getIfUnique() { return redis; }
+            @Override public RedissonClient getObject() { return redis; }
+        };
+        reads = (DictionaryMapper) Proxy.newProxyInstance(
+                DictionaryMapper.class.getClassLoader(),
+                new Class<?>[]{DictionaryMapper.class},
+                (proxy, method, args) -> {
+                    if ("snapshotRows".equals(method.getName())) {
+                        snapshotRowReads.incrementAndGet();
+                    }
+                    return method.invoke(mapper, args);
+                }
+        );
+        snapshots = new DictionarySnapshots(reads, new DictionarySnapshotCache(redisProvider, json), tx);
         bearer = "Bearer " + tokens.createToken(new CurrentUser("1", "admin",
                 Set.of("dictionaries:create", "dictionaries:update", "dictionaries:delete"), Map.of()));
     }
 
     @Test
-    void eachMutationInvalidatesAllOptionsAndWarmReadsOnlyFetchTheVersion() throws Exception {
+    void eachMutationInvalidatesAllOptionsAndWarmReadsHitL1WithoutRedisOrDb() {
         String code = "cache.lifecycle";
         var path = "/dictionaries/" + code;
         snapshots.allOptions();
+        int redisReadsAfterColdFill = redisGets.get();
         assertThat(snapshots.allOptions().get("sys.enabled").getFirst().value()).isEqualTo(true);
-        verify(reads, times(1)).snapshotRows();
+        assertThat(snapshotRowReads.get()).isEqualTo(1);
+        assertThat(redisGets.get()).isEqualTo(redisReadsAfterColdFill);
+
         create(code);
         assertThat(snapshots.allOptions()).containsKey(code);
         assertThat(snapshots.allOptions().get(code)).isEmpty();
@@ -103,7 +111,7 @@ class DictionarySnapshotsTest {
         assertThat(snapshots.allOptions().get(code).getFirst().enabled()).isFalse();
         mutate(delete(path).param("revision", Long.toString(mapper.getType(code).revision())), null);
         assertThat(snapshots.allOptions()).doesNotContainKey(code);
-        verify(reads, times(6)).snapshotRows();
+        assertThat(snapshotRowReads.get()).isEqualTo(6);
     }
 
     @Test
@@ -118,7 +126,7 @@ class DictionarySnapshotsTest {
         });
         assertThat(mapper.catalogVersion()).isEqualTo(committed);
         assertThat(snapshots.allOptions()).doesNotContainKey(code);
-        verify(reads).snapshotRows();
+        assertThat(snapshotRowReads.get()).isEqualTo(1);
     }
 
     @Test
@@ -149,17 +157,58 @@ class DictionarySnapshotsTest {
             assertThat(first.get(5, TimeUnit.SECONDS)).doesNotContainKey(code);
         }
         assertThat(snapshots.allOptions()).containsKey(code);
-        verify(reads, times(2)).snapshotRows();
+        assertThat(snapshotRowReads.get()).isEqualTo(2);
     }
 
     @Test
     void brokenCacheFallsBackToCommittedDatabaseData() {
         var expected = snapshots.allOptions();
         redisValues.replaceAll((key, value) -> "{broken");
-        assertThat(snapshots.allOptions()).isEqualTo(expected);
+        // Simulate a fresh node with cold L1 hitting corrupted Redis payload
+        var coldNode1 = new DictionarySnapshots(reads, new DictionarySnapshotCache(redisProvider, json), tx);
+        assertThat(coldNode1.allOptions()).isEqualTo(expected);
+
         redisDown = true;
-        assertThat(snapshots.allOptions()).isEqualTo(expected);
-        verify(reads, times(3)).snapshotRows();
+        var coldNode2 = new DictionarySnapshots(reads, new DictionarySnapshotCache(redisProvider, json), tx);
+        assertThat(coldNode2.allOptions()).isEqualTo(expected);
+        assertThat(snapshotRowReads.get()).isEqualTo(3);
+    }
+
+    private RedissonClient fakeRedisson() {
+        return (RedissonClient) Proxy.newProxyInstance(
+                RedissonClient.class.getClassLoader(),
+                new Class<?>[]{RedissonClient.class},
+                (proxy, method, args) -> {
+                    if ("getBucket".equals(method.getName()) && args != null && args.length == 2 && args[1] == StringCodec.INSTANCE) {
+                        String key = (String) args[0];
+                        return fakeBucket(key);
+                    }
+                    throw new UnsupportedOperationException("Unexpected RedissonClient call: " + method.getName());
+                }
+        );
+    }
+
+    private RBucket<?> fakeBucket(String key) {
+        return (RBucket<?>) Proxy.newProxyInstance(
+                RBucket.class.getClassLoader(),
+                new Class<?>[]{RBucket.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "get" -> {
+                        redisGets.incrementAndGet();
+                        if (redisDown) throw new RedisException("offline");
+                        yield redisValues.get(key);
+                    }
+                    case "set" -> {
+                        if (redisDown) throw new RedisException("offline");
+                        beforePut.accept(key);
+                        Duration ttl = (Duration) args[1];
+                        assertThat(ttl).isPositive();
+                        redisValues.put(key, (String) args[0]);
+                        yield null;
+                    }
+                    default -> throw new UnsupportedOperationException("Unexpected RBucket call: " + method.getName());
+                }
+        );
     }
 
     private void create(String code) {

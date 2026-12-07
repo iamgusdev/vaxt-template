@@ -1,9 +1,7 @@
 package com.valcub.integrations.persistence;
 
-import com.valcub.shared.domain.DataScopePolicy;
 import com.valcub.shared.port.AccessRevisionPort;
-import com.valcub.shared.port.UrlDataScopePort;
-import com.valcub.shared.port.UrlDataScopePort.UrlDataScope;
+import com.valcub.shared.port.PermissionDataScopePort;
 import com.valcub.vaxt.model.CurrentUser;
 import com.valcub.vaxt.port.TokenProvider;
 import org.junit.jupiter.api.Test;
@@ -17,13 +15,12 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -32,25 +29,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class UrlDataScopePortTest {
+class PermissionDataScopePortTest {
 
-    @Autowired
-    JdbcTemplate jdbc;
-
-    @Autowired
-    UrlDataScopePort urlDataScopePort;
-
-    @Autowired
-    AccessRevisionPort accessRevisionPort;
-
-    @Autowired
-    MockMvc mockMvc;
-
-    @Autowired
-    TokenProvider tokenProvider;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PermissionDataScopePort permissionDataScopePort;
+    @Autowired AccessRevisionPort accessRevisionPort;
+    @Autowired MockMvc mockMvc;
+    @Autowired TokenProvider tokenProvider;
 
     @Test
-    void resolvesPerSourceRoleAndPositionScopesMergedUnionAndRevocation() {
+    void resolvesDeduplicatedRoleAndPositionOrgIdsByPermissionAndRevocation() {
         seedOrgs();
         seedMenus();
         seedUser("2001", "alice_scope", "org-sh", true);
@@ -59,89 +47,60 @@ class UrlDataScopePortTest {
         seedGroup("r-purchase", "ROLE", "PURCHASE", "采购角色", null);
         seedGroup("p-beijing", "POSITION", "BJ_POS", "北京岗位", "org-bj");
 
-        long alicePurchaseMemberId = seedMember("r-purchase", "2001");
-        long bobPurchaseMemberId = seedMember("r-purchase", "2002");
+        long aliceMemberId = seedMember("r-purchase", "2001");
+        long bobMemberId = seedMember("r-purchase", "2002");
         seedMember("p-beijing", "2001");
 
-        seedRoleScope(alicePurchaseMemberId, "org-sh");
-        seedRoleScope(bobPurchaseMemberId, "org-sz");
+        seedRoleScope(aliceMemberId, "org-sh");
+        seedRoleScope(bobMemberId, "org-sz");
         seedPositionScope("p-beijing", "org-bj");
 
-        grantMenu("r-purchase", "m-101");
-        grantMenu("p-beijing", "m-102");
+        grantMenu("r-purchase", "m-btn-query");
+        grantMenu("p-beijing", "m-btn-create");
 
         // Unauthenticated context returns empty
         SecurityContextHolder.clearContext();
-        assertEquals(Optional.empty(), urlDataScopePort.resolve("/data-pages/101"));
+        assertEquals(Set.of(), permissionDataScopePort.resolveOrgIds("orders:query"));
 
-        UrlDataScope page101 = resolveAs("2001", "/data-pages/101").orElseThrow();
-        assertEquals("2001", page101.userId());
-        assertEquals("m-101", page101.menuId());
-        assertEquals("org-sh", page101.deptId());
-        assertEquals(1, page101.roles().size());
-        assertEquals("r-purchase", page101.roles().getFirst().roleId());
-        assertEquals(Set.of("org-sh"), page101.roles().getFirst().orgIds());
-        assertTrue(page101.positions().isEmpty());
-        assertEquals(Set.of("org-sh"), page101.mergedOrgIds());
+        // Distinct permissions (e.g. GET vs POST on same URL) never mix
+        assertEquals(Set.of("org-sh"), resolveOrgIdsAs("2001", "orders:query"));
+        assertEquals(Set.of("org-bj"), resolveOrgIdsAs("2001", "orders:create"));
 
-        // Grant position to 101 as well -> union becomes {org-sh, org-bj}, bob's org-sz never leaks
-        grantMenu("p-beijing", "m-101");
-        UrlDataScope expanded = resolveAs("2001", "/data-pages/101").orElseThrow();
-        assertEquals(1, expanded.roles().size());
-        assertEquals(1, expanded.positions().size());
-        assertEquals(Set.of("org-sh"), expanded.roles().getFirst().orgIds());
-        assertEquals(Set.of("org-bj"), expanded.positions().getFirst().orgIds());
-        assertEquals(Set.of("org-sh", "org-bj"), expanded.mergedOrgIds());
-        assertEquals(Set.of("org-sh"), expanded.orgIdsForRoles(Set.of("r-purchase")));
-        assertEquals(Set.of("org-bj"), expanded.orgIdsForPositions(Set.of("p-beijing")));
+        // Grant position to orders:query as well -> deduplicated union {org-sh, org-bj}, bob's org-sz never leaks
+        grantMenu("p-beijing", "m-btn-query");
+        assertEquals(Set.of("org-sh", "org-bj"), resolveOrgIdsAs("2001", "orders:query"));
 
-        // Revoke position from 101 -> falls back to {org-sh}
-        jdbc.update("DELETE FROM sys_group_menu WHERE group_id = 'p-beijing' AND menu_id = 'm-101'");
-        UrlDataScope revoked = resolveAs("2001", "/data-pages/101").orElseThrow();
-        assertTrue(revoked.positions().isEmpty());
-        assertEquals(Set.of("org-sh"), revoked.mergedOrgIds());
+        Map<String, Set<String>> allScopes = resolveAllOrgIdsAs("2001");
+        assertEquals(Set.of("orders:query", "orders:create"), allScopes.keySet());
+        assertEquals(Set.of("org-sh", "org-bj"), allScopes.get("orders:query"));
+        assertEquals(Set.of("org-bj"), allScopes.get("orders:create"));
+
+        // Revoke position from orders:query -> falls back to {org-sh}
+        jdbc.update("DELETE FROM sys_group_menu WHERE group_id = 'p-beijing' AND menu_id = 'm-btn-query'");
+        assertEquals(Set.of("org-sh"), resolveOrgIdsAs("2001", "orders:query"));
     }
 
     @Test
-    void enforcesDisabledOrgsDisabledUsersEmptyScopeAndExactPageMatch() {
+    void enforcesDisabledOrgsDisabledUsersAndExactButtonPermissionMatch() {
         seedOrgs();
         seedMenus();
         seedUser("2003", "empty_scope", "org-disabled", true);
         seedGroup("r-empty", "ROLE", "EMPTY_ROLE", "空范围角色", null);
         long memberId = seedMember("r-empty", "2003");
         seedRoleScope(memberId, "org-disabled");
-        grantMenu("r-empty", "m-101");
-        grantMenu("r-empty", "m-dir");
+        grantMenu("r-empty", "m-btn-query");
+        grantMenu("r-empty", "m-page");
 
-        // Disabled org is filtered out -> empty orgIds, disabled user dept -> null deptId
-        UrlDataScope emptyScope = resolveAs("2003", "/data-pages/101").orElseThrow();
-        assertNull(emptyScope.deptId());
-        assertEquals(1, emptyScope.roles().size());
-        assertTrue(emptyScope.roles().getFirst().orgIds().isEmpty());
-        assertTrue(emptyScope.mergedOrgIds().isEmpty());
-        assertFalse(DataScopePolicy.of(DataScopePolicy.Kind.MENU_ORG_SCOPE)
-                .allowsRecord("2003", emptyScope.deptId(), emptyScope.mergedOrgIds(), "2003", "org-disabled"));
-        assertFalse(DataScopePolicy.of(DataScopePolicy.Kind.SELF_ORG)
-                .allowsRecord("2003", emptyScope.deptId(), emptyScope.mergedOrgIds(), "2003", "org-disabled"));
+        // Disabled org is filtered out -> empty orgIds
+        assertTrue(resolveOrgIdsAs("2003", "orders:query").isEmpty());
 
-        // DIRECTORY menu or case-mismatched URL must not resolve
-        assertEquals(Optional.empty(), resolveAs("2003", "/data-pages-dir"));
-        assertEquals(Optional.empty(), resolveAs("2003", "/Data-Pages/101"));
+        // Case-mismatched permission or PAGE path must not resolve
+        assertEquals(Set.of(), resolveOrgIdsAs("2003", "Orders:Query"));
+        assertFalse(resolveAllOrgIdsAs("2003").containsKey("/orders"));
 
         // Disabled user returns empty
         jdbc.update("UPDATE sys_user SET enabled = FALSE WHERE id = '2003'");
-        assertEquals(Optional.empty(), resolveAs("2003", "/data-pages/101"));
-    }
-
-    private Optional<UrlDataScope> resolveAs(String userId, String menuUrl) {
-        CurrentUser principal = new CurrentUser(userId, "user_" + userId, Set.of(), Map.of());
-        SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken(principal, null, java.util.List.of()));
-        try {
-            return urlDataScopePort.resolve(menuUrl);
-        } finally {
-            SecurityContextHolder.clearContext();
-        }
+        assertTrue(resolveAllOrgIdsAs("2003").isEmpty());
     }
 
     @Test
@@ -166,6 +125,28 @@ class UrlDataScopePortTest {
         assertEquals(beforeVersion + 1, accessRevisionPort.currentUserSessionVersion("2004"));
     }
 
+    private Set<String> resolveOrgIdsAs(String userId, String permission) {
+        CurrentUser principal = new CurrentUser(userId, "user_" + userId, Set.of(), Map.of());
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, List.of()));
+        try {
+            return permissionDataScopePort.resolveOrgIds(permission);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private Map<String, Set<String>> resolveAllOrgIdsAs(String userId) {
+        CurrentUser principal = new CurrentUser(userId, "user_" + userId, Set.of(), Map.of());
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, List.of()));
+        try {
+            return permissionDataScopePort.resolveAllOrgIds();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
     private void seedOrgs() {
         jdbc.update("""
                 MERGE INTO sys_org (id, org_name, parent_id, org_level, enabled, create_by, create_time, create_ip)
@@ -179,11 +160,11 @@ class UrlDataScopePortTest {
 
     private void seedMenus() {
         jdbc.update("""
-                MERGE INTO sys_menu (id, parent_id, name, kind, path, sort_order, visible, cacheable, open_in_new_tab, create_by, create_time, create_ip)
+                MERGE INTO sys_menu (id, parent_id, name, kind, path, permission, sort_order, visible, cacheable, open_in_new_tab, create_by, create_time, create_ip)
                 KEY(id) VALUES
-                ('m-dir', '0', '业务目录', 'DIRECTORY', '/data-pages-dir', 1, TRUE, FALSE, FALSE, 'test', CURRENT_TIMESTAMP(3), '127.0.0.1'),
-                ('m-101', 'm-dir', '商品分类', 'PAGE', '/data-pages/101', 1, TRUE, FALSE, FALSE, 'test', CURRENT_TIMESTAMP(3), '127.0.0.1'),
-                ('m-102', 'm-dir', '采购对账', 'PAGE', '/data-pages/102', 2, TRUE, FALSE, FALSE, 'test', CURRENT_TIMESTAMP(3), '127.0.0.1')
+                ('m-page', '0', '订单管理', 'PAGE', '/orders', NULL, 1, TRUE, FALSE, FALSE, 'test', CURRENT_TIMESTAMP(3), '127.0.0.1'),
+                ('m-btn-query', 'm-page', '订单查询', 'BUTTON', NULL, 'orders:query', 1, TRUE, FALSE, FALSE, 'test', CURRENT_TIMESTAMP(3), '127.0.0.1'),
+                ('m-btn-create', 'm-page', '订单新增', 'BUTTON', NULL, 'orders:create', 2, TRUE, FALSE, FALSE, 'test', CURRENT_TIMESTAMP(3), '127.0.0.1')
                 """);
     }
 

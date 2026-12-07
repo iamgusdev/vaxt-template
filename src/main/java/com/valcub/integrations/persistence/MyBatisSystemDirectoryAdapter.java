@@ -3,7 +3,7 @@ package com.valcub.integrations.persistence;
 import com.valcub.shared.port.AccessRevisionPort;
 import com.valcub.shared.port.MenuReadPort;
 import com.valcub.shared.port.OrganizationReadPort;
-import com.valcub.shared.port.UrlDataScopePort;
+import com.valcub.shared.port.PermissionDataScopePort;
 import com.valcub.shared.port.UserReadPort;
 import com.valcub.vaxt.context.VaxtContext;
 import org.springframework.stereotype.Component;
@@ -13,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -21,12 +20,14 @@ import java.util.Set;
  */
 @Component
 public class MyBatisSystemDirectoryAdapter
-        implements AccessRevisionPort, OrganizationReadPort, MenuReadPort, UserReadPort, UrlDataScopePort {
+        implements AccessRevisionPort, OrganizationReadPort, MenuReadPort, UserReadPort, PermissionDataScopePort {
 
     private final SystemDirectoryMapper mapper;
+    private final PermissionDataScopeCache permissionDataScopeCache;
 
-    public MyBatisSystemDirectoryAdapter(SystemDirectoryMapper mapper) {
+    public MyBatisSystemDirectoryAdapter(SystemDirectoryMapper mapper, PermissionDataScopeCache permissionDataScopeCache) {
         this.mapper = mapper;
+        this.permissionDataScopeCache = permissionDataScopeCache;
     }
 
     @Override
@@ -86,11 +87,6 @@ public class MyBatisSystemDirectoryAdapter
     }
 
     @Override
-    public void deleteUserSessionVersion(String userId) {
-        mapper.deleteUserSessionVersion(userId);
-    }
-
-    @Override
     public boolean existsEnabled(String organizationId) {
         if (organizationId == null || organizationId.isBlank()) {
             return false;
@@ -107,14 +103,6 @@ public class MyBatisSystemDirectoryAdapter
     @Override
     public boolean isOrganizationReferenced(String organizationId) {
         return mapper.countOrganizationReferences(organizationId) > 0;
-    }
-
-    @Override
-    public List<OrganizationSummary> listByIds(Set<String> ids) {
-        if (ids == null || ids.isEmpty()) {
-            return List.of();
-        }
-        return mapper.selectOrganizationsByIds(ids);
     }
 
     @Override
@@ -163,11 +151,6 @@ public class MyBatisSystemDirectoryAdapter
     }
 
     @Override
-    public List<String> listAllPermissionCodes() {
-        return mapper.selectAllPermissionCodes();
-    }
-
-    @Override
     public List<String> listRoleCodesByUserId(String userId) {
         if (userId == null || userId.isBlank()) {
             return List.of();
@@ -203,96 +186,47 @@ public class MyBatisSystemDirectoryAdapter
     }
 
     @Override
-    public Optional<UrlDataScope> resolve(String menuUrl) {
-        if (menuUrl == null || menuUrl.isBlank()) {
-            return Optional.empty();
+    public Set<String> resolveOrgIds(String permission) {
+        if (permission == null || permission.isBlank()) {
+            return Set.of();
         }
+        return resolveAllOrgIds().getOrDefault(permission.trim(), Set.of());
+    }
+
+    @Override
+    public Map<String, Set<String>> resolveAllOrgIds() {
         String userId = VaxtContext.currentUserId()
                 .map(String::trim)
                 .filter(id -> !id.isEmpty())
                 .orElse(null);
         if (userId == null) {
-            return Optional.empty();
+            return Map.of();
         }
-        String normalizedUrl = menuUrl.trim();
-        List<SystemDirectoryMapper.UrlDataScopeRow> rows = mapper.selectUrlDataScopeRows(userId, normalizedUrl)
-                .stream()
-                .filter(row -> normalizedUrl.equals(row.menuPath()))
-                .toList();
-        if (rows.isEmpty()) {
-            return Optional.empty();
+        long revision = currentRevision();
+        Map<String, Set<String>> cached = permissionDataScopeCache.get(revision, userId);
+        if (cached != null) {
+            return cached;
         }
+        Map<String, Set<String>> resolved = aggregatePermissionOrgIds(mapper.selectAllPermissionOrgScopeRows(userId));
+        permissionDataScopeCache.put(revision, userId, resolved);
+        return resolved;
+    }
 
-        SystemDirectoryMapper.UrlDataScopeRow first = rows.getFirst();
-        Map<String, RoleAccumulator> rolesById = new LinkedHashMap<>();
-        Map<String, PositionAccumulator> positionsById = new LinkedHashMap<>();
-        Set<String> mergedOrgIds = new LinkedHashSet<>();
-
-        for (SystemDirectoryMapper.UrlDataScopeRow row : rows) {
-            if ("ROLE".equals(row.groupKind())) {
-                RoleAccumulator acc = rolesById.computeIfAbsent(
-                        row.groupId(),
-                        ignored -> new RoleAccumulator(row.groupId(), row.groupCode(), row.groupName(), row.memberId())
-                );
-                if (row.orgId() != null && !row.orgId().isBlank()) {
-                    acc.orgIds.add(row.orgId());
-                    mergedOrgIds.add(row.orgId());
-                }
-            } else if ("POSITION".equals(row.groupKind())) {
-                PositionAccumulator acc = positionsById.computeIfAbsent(
-                        row.groupId(),
-                        ignored -> new PositionAccumulator(row.groupId(), row.groupCode(), row.groupName())
-                );
-                if (row.orgId() != null && !row.orgId().isBlank()) {
-                    acc.orgIds.add(row.orgId());
-                    mergedOrgIds.add(row.orgId());
-                }
+    private static Map<String, Set<String>> aggregatePermissionOrgIds(List<SystemDirectoryMapper.PermissionOrgScopeRow> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Set<String>> byPerm = new LinkedHashMap<>();
+        for (SystemDirectoryMapper.PermissionOrgScopeRow row : rows) {
+            if (row.permission() == null || row.permission().isBlank()) {
+                continue;
+            }
+            Set<String> orgIds = byPerm.computeIfAbsent(row.permission(), ignored -> new LinkedHashSet<>());
+            if (row.orgId() != null && !row.orgId().isBlank()) {
+                orgIds.add(row.orgId());
             }
         }
-
-        List<RoleScope> roles = rolesById.values().stream()
-                .map(acc -> new RoleScope(acc.roleId, acc.roleCode, acc.roleName, acc.memberId, acc.orgIds))
-                .toList();
-        List<PositionScope> positions = positionsById.values().stream()
-                .map(acc -> new PositionScope(acc.positionId, acc.positionCode, acc.positionName, acc.orgIds))
-                .toList();
-
-        return Optional.of(new UrlDataScope(
-                first.userId(),
-                first.deptId(),
-                first.menuId(),
-                first.menuPath(),
-                roles,
-                positions,
-                mergedOrgIds
-        ));
-    }
-
-    private static final class RoleAccumulator {
-        final String roleId;
-        final String roleCode;
-        final String roleName;
-        final long memberId;
-        final Set<String> orgIds = new LinkedHashSet<>();
-
-        RoleAccumulator(String roleId, String roleCode, String roleName, long memberId) {
-            this.roleId = roleId;
-            this.roleCode = roleCode;
-            this.roleName = roleName;
-            this.memberId = memberId;
-        }
-    }
-
-    private static final class PositionAccumulator {
-        final String positionId;
-        final String positionCode;
-        final String positionName;
-        final Set<String> orgIds = new LinkedHashSet<>();
-
-        PositionAccumulator(String positionId, String positionCode, String positionName) {
-            this.positionId = positionId;
-            this.positionCode = positionCode;
-            this.positionName = positionName;
-        }
+        byPerm.replaceAll((ignored, ids) -> ids.isEmpty() ? Set.of() : Set.copyOf(ids));
+        return byPerm.isEmpty() ? Map.of() : Map.copyOf(byPerm);
     }
 }

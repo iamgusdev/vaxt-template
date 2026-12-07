@@ -22,6 +22,4 @@ public interface AccessRevisionPort {
     void revokeUserSessions(String userId);
 
     void revokeUserSessions(Collection<String> userIds);
-
-    void deleteUserSessionVersion(String userId);
 }

@@ -36,6 +36,9 @@ public final class DirectoryTree {
      * Does not mutate this instance.
      */
     public Optional<Map<String, Integer>> place(String id, String parentId, int maxDepth) {
+        if (id == null || ROOT.equals(id)) {
+            return Optional.empty();
+        }
         Map<String, String> nextParents = new HashMap<>(parents);
         nextParents.put(id, parentId);
         Map<String, Integer> levels = new HashMap<>(nextParents.size());

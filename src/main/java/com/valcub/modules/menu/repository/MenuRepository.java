@@ -30,6 +30,9 @@ public class MenuRepository {
     public PageResult<MenuNode> search(String q, PageQuery page, long revision) {
         String query = SqlLikeUtils.escape(q);
         long total = mapper.countSearch(query);
+        if (total == 0) {
+            return new PageResult<>(List.of(), 0L, page.page(), page.size());
+        }
         List<MenuNode> items = mapper.searchPage(query, page.offset(), page.size()).stream()
                 .map(row -> toDomain(row, revision))
                 .toList();

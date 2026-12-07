@@ -33,7 +33,5 @@ public interface MenuReadPort {
 
     List<String> listGrantedPermissionsByUserId(String userId);
 
-    List<String> listAllPermissionCodes();
-
     List<String> listRoleCodesByUserId(String userId);
 }

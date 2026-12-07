@@ -31,6 +31,9 @@ public class OrganizationRepository {
     public PageResult<OrganizationNode> search(String q, PageQuery page, long revision) {
         String query = SqlLikeUtils.escape(q);
         long total = mapper.countSearch(query);
+        if (total == 0) {
+            return new PageResult<>(List.of(), 0L, page.page(), page.size());
+        }
         List<OrganizationNode> items = mapper.searchPage(query, page.offset(), page.size()).stream()
                 .map(row -> toDomain(row, revision))
                 .toList();

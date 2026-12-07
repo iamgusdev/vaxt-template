@@ -17,8 +17,6 @@ public interface OrganizationReadPort {
 
     boolean isOrganizationReferenced(String organizationId);
 
-    List<OrganizationSummary> listByIds(Set<String> ids);
-
     List<OrganizationSummary> listAll();
 
     String findNameById(String organizationId);

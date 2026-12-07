@@ -57,7 +57,7 @@ public class DeleteUser {
         if (!userRepository.deleteById(id)) {
             return ApiResponse.fail(UserError.NOT_FOUND);
         }
-        accessRevisionPort.deleteUserSessionVersion(id);
+        accessRevisionPort.revokeUserSessions(id);
         accessRevisionPort.bumpRevision();
         eventPublisher.publishAll(List.of(new UserDeletedIntegrationEvent(id, clockProvider.now())));
         return ApiResponse.ok(true);
